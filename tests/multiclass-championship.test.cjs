@@ -13,58 +13,53 @@ const Multiclass = require(path.join(root, 'multiclass.js'));
 const CategoriesLib = require(path.join(root, 'categories.js'));
 const FirebaseSync = require(path.join(root, 'firebase-sync.js'));
 
-function makeSampleMulticlassDb() {
-  const db = {
-    points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1],
-    pole: true,
+function makeSpecGtsMulticlassDb() {
+  return {
+    points: [25, 18, 15, 12, 10, 8],
+    pole: false,
     fast: false,
-    categories: [
-      { id: 'GT', name: 'GTS', acronym: 'GTS', color: '#ef4444', archived: false, order: 0 },
-      { id: 'PRO', name: 'PRO', acronym: 'PRO', color: '#3b82f6', archived: false, order: 1 },
-      { id: 'AM', name: 'AM', acronym: 'AM', color: '#22c55e', archived: false, order: 2 }
-    ],
+    categories: CategoriesLib.ensureCategoriesCatalog({ categories: [] }),
     drivers: [
-      { id: 'd1', name: 'Carlos', category: 'GT', categories: ['GT'] },
-      { id: 'd2', name: 'Miguel', category: 'GT', categories: ['GT'] },
-      { id: 'd3', name: 'Fernando', category: 'PRO', categories: ['PRO'] },
-      { id: 'd4', name: 'Alejandro', category: 'GT', categories: ['GT'] },
-      { id: 'd5', name: 'José', category: 'PRO', categories: ['PRO'] },
-      { id: 'd6', name: 'David', category: 'AM', categories: ['AM'] },
-      { id: 'd7', name: 'Luis', category: 'PRO', categories: ['PRO'] },
-      { id: 'd8', name: 'Manuel', category: 'AM', categories: ['AM'] }
+      { id: 'dA', name: 'Piloto A', category: 'GT', categories: ['GT'] },
+      { id: 'dB', name: 'Piloto B', category: 'GT', categories: ['GT'] },
+      { id: 'dC', name: 'Piloto C', category: 'GT', categories: ['GT'] },
+      { id: 'dD', name: 'Piloto D', category: 'GT', categories: ['GT'] },
+      { id: 'dE', name: 'Piloto E', category: 'GT', categories: ['GT'] },
+      { id: 'dF', name: 'Piloto F', category: 'GT', categories: ['GT'] }
     ],
     seasons: [
       {
-        id: 's_mc',
-        name: 'Copa Multiclase 2026',
+        id: 's_gts_mc',
+        name: 'Copa GTS Multiclase 2026',
         year: '2026',
         rounds: 2,
+        category: 'GT', // Misma categoría de vehículos (GTS) para todos los pilotos
         multiclass: true,
-        category: 'GT',
-        categories: ['GT', 'PRO', 'AM'],
-        generalScoring: { points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], pole: true, fast: false },
+        classes: [
+          { id: 'PRO', name: 'PRO', acronym: 'PRO', color: '#ef4444', order: 0 },
+          { id: 'AM', name: 'AM', acronym: 'AM', color: '#3b82f6', order: 1 },
+          { id: 'NOVATO', name: 'NOVATO', acronym: 'NOVATO', color: '#22c55e', order: 2 }
+        ],
+        generalScoring: { points: [25, 18, 15, 12, 10, 8], pole: false, fast: false },
         classScoring: {
-          GT: { points: [25, 18, 15, 12], pole: true, fast: false },
-          PRO: { points: [20, 15, 12, 10], pole: true, fast: false },
-          AM: { points: [15, 10, 8, 6], pole: false, fast: false }
+          PRO: { points: [25, 18, 15, 12, 10, 8], pole: false, fast: false },
+          AM: { points: [25, 18, 15, 12, 10, 8], pole: false, fast: false },
+          NOVATO: { points: [25, 18, 15, 12, 10, 8], pole: false, fast: false }
         },
-        driverIds: ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8'],
+        driverIds: ['dA', 'dB', 'dC', 'dD', 'dE', 'dF'],
         driverClasses: {
-          d1: 'GT',
-          d2: 'GT',
-          d3: 'PRO',
-          d4: 'GT',
-          d5: 'PRO',
-          d6: 'AM',
-          d7: 'PRO',
-          d8: 'AM'
+          dA: 'PRO',
+          dB: 'AM',
+          dC: 'PRO',
+          dD: 'NOVATO',
+          dE: 'AM',
+          dF: 'NOVATO'
         },
         champType: 'both'
       }
     ],
     races: []
   };
-  return db;
 }
 
 test('multiclass.js, script.js, and analysis.js parse cleanly with no syntax errors', () => {
@@ -72,236 +67,294 @@ test('multiclass.js, script.js, and analysis.js parse cleanly with no syntax err
   assert.doesNotThrow(() => new vm.Script(analysis, { filename: 'analysis.js' }));
 });
 
-test('Requirement 1: multiclass config toggles cleanly and supports independent scoring per category', () => {
-  const db = makeSampleMulticlassDb();
+test('01 & 02: driver level classes (PRO/AM/NOVATO) are configurable and independent of vehicle category (GTS)', () => {
+  const db = makeSpecGtsMulticlassDb();
   const s = db.seasons[0];
   const norm = v => CategoriesLib.normalizeCategoryId(db, v);
 
-  assert.equal(Multiclass.isMulticlassSeason(s, norm), true);
-  assert.deepEqual(Multiclass.getSeasonClasses(s, norm), ['GT', 'PRO', 'AM']);
+  assert.equal(s.category, 'GT'); // Vehicle category stays GTS
+  assert.equal(Multiclass.isMulticlassSeason(s, db, norm), true);
+  assert.deepEqual(
+    Multiclass.normalizeSeasonClasses(s, db, norm).map(c => ({ id: c.id, acronym: c.acronym, color: c.color, order: c.order })),
+    [
+      { id: 'PRO', acronym: 'PRO', color: '#ef4444', order: 0 },
+      { id: 'AM', acronym: 'AM', color: '#3b82f6', order: 1 },
+      { id: 'NOVATO', acronym: 'NOVATO', color: '#22c55e', order: 2 }
+    ]
+  );
 
-  // Single-class season returns false and keeps single category
-  const single = { id: 's_single', multiclass: false, category: 'GT', categories: ['GT'] };
-  assert.equal(Multiclass.isMulticlassSeason(single, norm), false);
-  assert.deepEqual(Multiclass.getSeasonClasses(single, norm), ['GT']);
+  // Respects custom presentation order
+  s.classes[0].order = 2;
+  s.classes[2].order = 0;
+  assert.deepEqual(Multiclass.getSeasonClasses(s, db, norm), ['NOVATO', 'AM', 'PRO']);
 
-  // Multiclass with <2 categories falls back safely to non-multiclass
-  const invalidMulti = { id: 's_bad', multiclass: true, category: 'GT', categories: ['GT'] };
-  assert.equal(Multiclass.isMulticlassSeason(invalidMulti, norm), false);
-
-  // Independent scoring configs per class
-  assert.deepEqual(Multiclass.getGeneralScoringConfig(s, db).points, [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]);
-  assert.deepEqual(Multiclass.getClassScoringConfig(s, 'GT', db, norm).points, [25, 18, 15, 12]);
-  assert.deepEqual(Multiclass.getClassScoringConfig(s, 'PRO', db, norm).points, [20, 15, 12, 10]);
-  assert.deepEqual(Multiclass.getClassScoringConfig(s, 'AM', db, norm).points, [15, 10, 8, 6]);
-  assert.equal(Multiclass.getClassScoringConfig(s, 'PRO', db, norm).pole, true);
-  assert.equal(Multiclass.getClassScoringConfig(s, 'AM', db, norm).pole, false);
+  // Single-class season remains unaffected
+  const single = { id: 's_single', multiclass: false, category: 'GT', classes: [] };
+  assert.equal(Multiclass.isMulticlassSeason(single, db, norm), false);
 });
 
-test('Requirement 4: each driver receives independent overall and class positions & points without cross-interference', () => {
-  const db = makeSampleMulticlassDb();
-  const s = db.seasons[0];
-  const norm = v => CategoriesLib.normalizeCategoryId(db, v);
-  const getDriver = id => db.drivers.find(d => d.id === id);
-
-  const rawRace = [
-    { driverId: 'd1', position: 1, pole: true, classPole: true, classId: 'GT' },    // Carlos (GTS): P1 Gen (25+1=26), P1 GTS (25+1=26)
-    { driverId: 'd2', position: 2, pole: false, classPole: false, classId: 'GT' },  // Miguel (GTS): P2 Gen (18), P2 GTS (18)
-    { driverId: 'd3', position: 3, pole: false, classPole: true, classId: 'PRO' },  // Fernando (PRO): P3 Gen (15), P1 PRO (20+1=21)
-    { driverId: 'd4', position: 4, pole: false, classPole: false, classId: 'GT' },  // Alejandro (GTS): P4 Gen (12), P3 GTS (15)
-    { driverId: 'd5', position: 5, pole: false, classPole: false, classId: 'PRO' }, // José (PRO): P5 Gen (10), P2 PRO (15)
-    { driverId: 'd6', position: 6, pole: false, classPole: true, classId: 'AM' },   // David (AM): P6 Gen (8), P1 AM (15, pole disabled in AM -> 15)
-    { driverId: 'd7', position: 7, pole: false, classPole: false, classId: 'PRO' }, // Luis (PRO): P7 Gen (6), P3 PRO (12)
-    { driverId: 'd8', position: 8, pole: false, classPole: false, classId: 'AM' }   // Manuel (AM): P8 Gen (4), P2 AM (10)
-  ];
-
-  const computed = Multiclass.computeRaceClassPositionsAndPoints(rawRace, s, db, norm, getDriver);
-  const byId = Object.fromEntries(computed.map(r => [r.driverId, r]));
-
-  // Carlos (GTS)
-  assert.equal(byId.d1.position, 1);
-  assert.equal(byId.d1.points, 26);
-  assert.equal(byId.d1.classPosition, 1);
-  assert.equal(byId.d1.classPoints, 26);
-
-  // Fernando (PRO) — P3 overall (15 pts), P1 PRO (20 + 1 pole = 21 pts)
-  assert.equal(byId.d3.position, 3);
-  assert.equal(byId.d3.points, 15);
-  assert.equal(byId.d3.classPosition, 1);
-  assert.equal(byId.d3.classPoints, 21);
-  assert.equal(byId.d3.pole, false);
-  assert.equal(byId.d3.classPole, true);
-
-  // Alejandro (GTS) — P4 overall (12 pts), P3 GTS (15 pts)
-  assert.equal(byId.d4.position, 4);
-  assert.equal(byId.d4.points, 12);
-  assert.equal(byId.d4.classPosition, 3);
-  assert.equal(byId.d4.classPoints, 15);
-
-  // David (AM) — P6 overall (8 pts), P1 AM (15 pts; AM pole bonus disabled)
-  assert.equal(byId.d6.position, 6);
-  assert.equal(byId.d6.points, 8);
-  assert.equal(byId.d6.classPosition, 1);
-  assert.equal(byId.d6.classPoints, 15);
-
-  // Manuel (AM) — P8 overall (4 pts), P2 AM (10 pts)
-  assert.equal(byId.d8.position, 8);
-  assert.equal(byId.d8.points, 4);
-  assert.equal(byId.d8.classPosition, 2);
-  assert.equal(byId.d8.classPoints, 10);
-
-  // Changing PRO scoring NEVER interferes with General points or GTS/AM class points
-  s.classScoring.PRO = { points: [50, 30, 10], pole: false, fast: false };
-  const recomputed = Multiclass.computeRaceClassPositionsAndPoints(rawRace, s, db, norm, getDriver);
-  const byId2 = Object.fromEntries(recomputed.map(r => [r.driverId, r]));
-  assert.equal(byId2.d3.points, 15);       // General unchanged!
-  assert.equal(byId2.d3.classPoints, 50);  // PRO class updated!
-  assert.equal(byId2.d1.classPoints, 26);  // GTS unchanged!
-  assert.equal(byId2.d6.classPoints, 15);  // AM unchanged!
-});
-
-test('Requirements 2, 3, and 6: general standings, independent per-class standings, and final awards', () => {
-  const db = makeSampleMulticlassDb();
+test('04: exact 6-driver GTS example separates General vs PRO / AM / NOVATO without summing accumulators', () => {
+  const db = makeSpecGtsMulticlassDb();
   const s = db.seasons[0];
   const norm = v => CategoriesLib.normalizeCategoryId(db, v);
   const getDriver = id => db.drivers.find(d => d.id === id);
 
   const race1 = {
     id: 'r1',
-    seasonId: 's_mc',
+    seasonId: s.id,
+    category: 'GT',
     results: [
-      { driverId: 'd1', position: 1, pole: true, classPole: true, classId: 'GT' },
-      { driverId: 'd2', position: 2, pole: false, classPole: false, classId: 'GT' },
-      { driverId: 'd3', position: 3, pole: false, classPole: true, classId: 'PRO' },
-      { driverId: 'd4', position: 4, pole: false, classPole: false, classId: 'GT' },
-      { driverId: 'd5', position: 5, pole: false, classPole: false, classId: 'PRO' },
-      { driverId: 'd6', position: 6, pole: false, classPole: false, classId: 'AM' },
-      { driverId: 'd7', position: 7, pole: false, classPole: false, classId: 'PRO' },
-      { driverId: 'd8', position: 8, pole: false, classPole: false, classId: 'AM' }
+      { driverId: 'dA', position: 1, classId: 'PRO' },
+      { driverId: 'dB', position: 2, classId: 'AM' },
+      { driverId: 'dC', position: 3, classId: 'PRO' },
+      { driverId: 'dD', position: 4, classId: 'NOVATO' },
+      { driverId: 'dE', position: 5, classId: 'AM' },
+      { driverId: 'dF', position: 6, classId: 'NOVATO' }
     ]
   };
+  db.races = [race1];
+
+  const normRace = r => Multiclass.computeRaceClassPositionsAndPoints(r.results, s, db, norm, getDriver);
+  const computed = normRace(race1);
+  const byId = Object.fromEntries(computed.map(x => [x.driverId, x]));
+
+  // All entries preserve vehicle category GTS while carrying independent driver level class
+  computed.forEach(x => assert.equal(x.category, 'GT'));
+
+  // Exact table from Section 04
+  assert.deepEqual([byId.dA.position, byId.dA.classId, byId.dA.classPosition, byId.dA.points, byId.dA.classPoints], [1, 'PRO', 1, 25, 25]);
+  assert.deepEqual([byId.dB.position, byId.dB.classId, byId.dB.classPosition, byId.dB.points, byId.dB.classPoints], [2, 'AM', 1, 18, 25]);
+  assert.deepEqual([byId.dC.position, byId.dC.classId, byId.dC.classPosition, byId.dC.points, byId.dC.classPoints], [3, 'PRO', 2, 15, 18]);
+  assert.deepEqual([byId.dD.position, byId.dD.classId, byId.dD.classPosition, byId.dD.points, byId.dD.classPoints], [4, 'NOVATO', 1, 12, 25]);
+  assert.deepEqual([byId.dE.position, byId.dE.classId, byId.dE.classPosition, byId.dE.points, byId.dE.classPoints], [5, 'AM', 2, 10, 18]);
+  assert.deepEqual([byId.dF.position, byId.dF.classId, byId.dF.classPosition, byId.dF.points, byId.dF.classPoints], [6, 'NOVATO', 2, 8, 18]);
+
+  // Independent class standings: Piloto B gets 18 general and 25 AM — NEVER 43!
+  const proSt = Multiclass.computeClassStandings(s, 'PRO', db.drivers, db.races, normRace, norm, db);
+  const amSt = Multiclass.computeClassStandings(s, 'AM', db.drivers, db.races, normRace, norm, db);
+  const novSt = Multiclass.computeClassStandings(s, 'NOVATO', db.drivers, db.races, normRace, norm, db);
+
+  assert.deepEqual(proSt.map(x => [x.id, x._s.points]), [['dA', 25], ['dC', 18]]);
+  assert.deepEqual(amSt.map(x => [x.id, x._s.points]), [['dB', 25], ['dE', 18]]);
+  assert.deepEqual(novSt.map(x => [x.id, x._s.points]), [['dD', 25], ['dF', 18]]);
+
+  // Every driver appears exactly once across class tables
+  const allClassIds = [...proSt, ...amSt, ...novSt].map(x => x.id);
+  assert.equal(allClassIds.length, 6);
+  assert.equal(new Set(allClassIds).size, 6);
+});
+
+test('02: mid-season reclassification applies to future races while preserving historical race class', () => {
+  const db = makeSpecGtsMulticlassDb();
+  const s = db.seasons[0];
+  const norm = v => CategoriesLib.normalizeCategoryId(db, v);
+  const getDriver = id => db.drivers.find(d => d.id === id);
+
+  // Round 1: Piloto D races in NOVATO and wins NOVATO
+  const race1 = {
+    id: 'r1',
+    seasonId: s.id,
+    results: [
+      { driverId: 'dA', position: 1, classId: 'PRO' },
+      { driverId: 'dD', position: 2, classId: 'NOVATO' },
+      { driverId: 'dF', position: 3, classId: 'NOVATO' }
+    ]
+  };
+
+  // Reclassify Piloto D to AM for future races ONLY (without mutating race1)
+  s.driverClasses.dD = 'AM';
+
+  // Round 2: Piloto D races as AM (resolved from driverClasses when classId not explicitly overridden)
   const race2 = {
     id: 'r2',
-    seasonId: 's_mc',
+    seasonId: s.id,
     results: [
-      { driverId: 'd2', position: 1, pole: false, classPole: false, classId: 'GT' },  // Miguel wins overall & GTS
-      { driverId: 'd1', position: 2, pole: true, classPole: true, classId: 'GT' },    // Carlos P2 overall & GTS + pole
-      { driverId: 'd5', position: 3, pole: false, classPole: false, classId: 'PRO' }, // José P3 overall, P1 PRO (20)
-      { driverId: 'd3', position: 4, pole: false, classPole: true, classId: 'PRO' },  // Fernando P4 overall, P2 PRO (15+1=16)
-      { driverId: 'd4', position: 5, pole: false, classPole: false, classId: 'GT' },  // Alejandro P5 overall, P3 GTS (15)
-      { driverId: 'd8', position: 6, pole: false, classPole: false, classId: 'AM' },  // Manuel P6 overall, P1 AM (15)
-      { driverId: 'd6', position: 7, pole: false, classPole: false, classId: 'AM' },  // David P7 overall, P2 AM (10)
-      { driverId: 'd7', position: 8, pole: false, classPole: false, classId: 'PRO' }  // Luis P8 overall, P3 PRO (12)
+      { driverId: 'dA', position: 1, classId: 'PRO' },
+      { driverId: 'dD', position: 2 }, // Future race uses new AM class!
+      { driverId: 'dB', position: 3, classId: 'AM' }
     ]
   };
   db.races = [race1, race2];
+  const normRace = r => Multiclass.computeRaceClassPositionsAndPoints(r.results, s, db, norm, getDriver);
 
+  const r1Computed = normRace(race1);
+  const r2Computed = normRace(race2);
+  // Historical result in R1 preserved as NOVATO!
+  assert.equal(r1Computed.find(x => x.driverId === 'dD').classId, 'NOVATO');
+  assert.equal(r1Computed.find(x => x.driverId === 'dD').classPosition, 1);
+  assert.equal(r1Computed.find(x => x.driverId === 'dD').classPoints, 25);
+  // Future result in R2 uses new AM class!
+  assert.equal(r2Computed.find(x => x.driverId === 'dD').classId, 'AM');
+  assert.equal(r2Computed.find(x => x.driverId === 'dD').classPosition, 1);
+  assert.equal(r2Computed.find(x => x.driverId === 'dD').classPoints, 25);
+
+  // Class standings preserve R1 NOVATO points AND credit R2 AM points independently
+  const novSt = Multiclass.computeClassStandings(s, 'NOVATO', db.drivers, db.races, normRace, norm, db);
+  const amSt = Multiclass.computeClassStandings(s, 'AM', db.drivers, db.races, normRace, norm, db);
+  assert.equal(novSt.find(x => x.id === 'dD')._s.points, 25);
+  assert.equal(amSt.find(x => x.id === 'dD')._s.points, 25);
+});
+
+test('03 & 06: DNF, penalties, tie-breakers, and correcting a result recalculate cleanly without corrupting other classes', () => {
+  const db = makeSpecGtsMulticlassDb();
+  const s = db.seasons[0];
+  const norm = v => CategoriesLib.normalizeCategoryId(db, v);
+  const getDriver = id => db.drivers.find(d => d.id === id);
+
+  const race1 = {
+    id: 'r1',
+    seasonId: s.id,
+    results: [
+      { driverId: 'dA', position: 1, classId: 'PRO', penaltyPoints: 5 }, // 25 - 5 = 20 gral & 20 PRO
+      { driverId: 'dC', position: 2, classId: 'PRO', dnf: true },         // DNF -> 0 pts, 0 wins/podiums, 1 start
+      { driverId: 'dB', position: 3, classId: 'AM' },                     // P1 AM (25 pts AM), P3 gral (15 pts gral)
+      { driverId: 'dE', position: 4, classId: 'AM' }                      // P2 AM (18 pts AM), P4 gral (12 pts gral)
+    ]
+  };
+  db.races = [race1];
+  const normRace = r => Multiclass.computeRaceClassPositionsAndPoints(r.results, s, db, norm, getDriver);
+  const res1 = Object.fromEntries(normRace(race1).map(x => [x.driverId, x]));
+
+  assert.equal(res1.dA.points, 20);
+  assert.equal(res1.dA.classPoints, 20);
+  assert.equal(res1.dC.dnf, true);
+  assert.equal(res1.dC.points, 0);
+  assert.equal(res1.dC.classPoints, 0);
+  assert.equal(res1.dB.classPosition, 1);
+  assert.equal(res1.dB.classPoints, 25);
+
+  const proSt = Multiclass.computeClassStandings(s, 'PRO', db.drivers, db.races, normRace, norm, db);
+  assert.equal(proSt.find(x => x.id === 'dC')._s.starts, 1);
+  assert.equal(proSt.find(x => x.id === 'dC')._s.podiums, 0);
+  assert.equal(proSt.find(x => x.id === 'dC')._s.points, 0);
+
+  // Correcting Piloto A's penalty to 0 recalculates PRO & General without altering AM class standings!
+  race1.results[0].penaltyPoints = 0;
+  const amAfter = Multiclass.computeClassStandings(s, 'AM', db.drivers, db.races, normRace, norm, db);
+  const proAfter = Multiclass.computeClassStandings(s, 'PRO', db.drivers, db.races, normRace, norm, db);
+  assert.equal(proAfter.find(x => x.id === 'dA')._s.points, 25);
+  assert.deepEqual(amAfter.map(x => [x.id, x._s.points]), [['dB', 25], ['dE', 18]]);
+});
+
+test('02: optional class suggestions work without imposing hardcoded rating thresholds', () => {
+  const classes = Multiclass.DEFAULT_LEVEL_PRESETS;
+  const drivers = [
+    { id: 'd1', name: 'A', score: 92 },
+    { id: 'd2', name: 'B', score: 85 },
+    { id: 'd3', name: 'C', score: 68 },
+    { id: 'd4', name: 'D', score: 62 },
+    { id: 'd5', name: 'E', score: 45 },
+    { id: 'd6', name: 'F', score: 30 }
+  ];
+
+  // Proportional mode distributes across classes with zero hardcoded thresholds
+  const prop = Multiclass.suggestDriverClasses(drivers, classes, { mode: 'proportional' });
+  assert.deepEqual(prop, { d1: 'PRO', d2: 'PRO', d3: 'AM', d4: 'AM', d5: 'NOVATO', d6: 'NOVATO' });
+
+  // Admin-configured thresholds mode respects exact custom thresholds
+  const custom = Multiclass.suggestDriverClasses(drivers, classes, {
+    mode: 'thresholds',
+    thresholds: { PRO: 80, AM: 50 }
+  });
+  assert.deepEqual(custom, { d1: 'PRO', d2: 'PRO', d3: 'AM', d4: 'AM', d5: 'NOVATO', d6: 'NOVATO' });
+});
+
+test('05: final awards recognize General Champion and individual Champion for each configured class', () => {
+  const db = makeSpecGtsMulticlassDb();
+  const s = db.seasons[0];
+  const norm = v => CategoriesLib.normalizeCategoryId(db, v);
+  const getDriver = id => db.drivers.find(d => d.id === id);
+
+  db.races = [
+    {
+      id: 'r1',
+      seasonId: s.id,
+      results: [
+        { driverId: 'dA', position: 1, classId: 'PRO' },
+        { driverId: 'dB', position: 2, classId: 'AM' },
+        { driverId: 'dC', position: 3, classId: 'PRO' },
+        { driverId: 'dD', position: 4, classId: 'NOVATO' },
+        { driverId: 'dE', position: 5, classId: 'AM' },
+        { driverId: 'dF', position: 6, classId: 'NOVATO' }
+      ]
+    },
+    {
+      id: 'r2',
+      seasonId: s.id,
+      results: [
+        { driverId: 'dA', position: 1, classId: 'PRO' },
+        { driverId: 'dE', position: 2, classId: 'AM' },
+        { driverId: 'dB', position: 3, classId: 'AM' },
+        { driverId: 'dC', position: 4, classId: 'PRO' },
+        { driverId: 'dD', position: 5, classId: 'NOVATO' },
+        { driverId: 'dF', position: 6, classId: 'NOVATO' }
+      ]
+    }
+  ];
   const normRace = r => Multiclass.computeRaceClassPositionsAndPoints(r.results, s, db, norm, getDriver);
 
   // Build General standings
-  const generalStats = {};
-  db.drivers.forEach(d => { generalStats[d.id] = { points: 0, starts: 0, wins: 0, podiums: 0, poles: 0, fast: 0 }; });
-  db.races.forEach(r => {
-    normRace(r).forEach(x => {
-      const st = generalStats[x.driverId];
-      st.starts++;
-      st.points += x.points;
-      if (x.position === 1) st.wins++;
-      if (x.position <= 3) st.podiums++;
-      if (x.pole) st.poles++;
-    });
-  });
-  const generalStandings = db.drivers
-    .map(d => ({ ...d, _s: generalStats[d.id] }))
-    .sort((a, b) => b._s.points - a._s.points || b._s.wins - a._s.wins || b._s.podiums - a._s.podiums);
+  const genStats = {};
+  db.drivers.forEach(d => { genStats[d.id] = { points: 0, starts: 0, wins: 0, podiums: 0, poles: 0, fast: 0, bestFinish: Infinity }; });
+  db.races.forEach(r => normRace(r).forEach(x => {
+    const st = genStats[x.driverId];
+    st.starts++;
+    st.points += x.points;
+    if (x.position === 1) st.wins++;
+    if (x.position <= 3) st.podiums++;
+    if (x.position < st.bestFinish) st.bestFinish = x.position;
+  }));
+  const genSt = db.drivers.map(d => ({ ...d, _s: genStats[d.id] })).sort(Multiclass.compareStandingsEntries);
 
-  // General checks: Carlos = 26 + 19 = 45, Miguel = 18 + 25 = 43, Fernando = 15 + 12 = 27, José = 10 + 15 = 25
-  assert.equal(generalStandings.length, 8);
-  assert.equal(generalStandings[0].id, 'd1'); // Carlos 45 pts
-  assert.equal(generalStandings[0]._s.points, 45);
-  assert.equal(generalStandings[1].id, 'd2'); // Miguel 43 pts
-  assert.equal(generalStandings[1]._s.points, 43);
-
-  // Independent Class Standings:
-  const gtStandings = Multiclass.computeClassStandings(s, 'GT', db.drivers, db.races, normRace, norm);
-  const proStandings = Multiclass.computeClassStandings(s, 'PRO', db.drivers, db.races, normRace, norm);
-  const amStandings = Multiclass.computeClassStandings(s, 'AM', db.drivers, db.races, normRace, norm);
-
-  assert.deepEqual(gtStandings.map(d => d.id), ['d1', 'd2', 'd4']);
-  assert.equal(gtStandings[0]._s.points, 45); // 26 + 19
-  assert.equal(gtStandings[2]._s.podiums, 2); // Alejandro P3 in GTS both races! (0 overall podiums, 2 class podiums!)
-  assert.equal(generalStats.d4.podiums, 0);
-
-  // PRO: Fernando = (20+1) + (15+1) = 37 pts, 1 win, 2 podiums, 2 poles; José = 15 + 20 = 35 pts, 1 win
-  assert.deepEqual(proStandings.map(d => d.id), ['d3', 'd5', 'd7']);
-  assert.equal(proStandings[0]._s.points, 37);
-  assert.equal(proStandings[0]._s.wins, 1);
-  assert.equal(proStandings[0]._s.podiums, 2);
-  assert.equal(proStandings[0]._s.poles, 2);
-  assert.equal(proStandings[1]._s.points, 35);
-  assert.equal(proStandings[1]._s.wins, 1);
-
-  // AM: David = 15 + 10 = 25 (1 win), Manuel = 10 + 15 = 25 (1 win) -> tie-breaker alphabetical David vs Manuel
-  assert.deepEqual(amStandings.map(d => d.id), ['d6', 'd8']);
-  assert.equal(amStandings[0]._s.points, 25);
-  assert.equal(amStandings[0]._s.wins, 1);
-  assert.equal(amStandings[1]._s.points, 25);
-  assert.equal(amStandings[1]._s.wins, 1);
-
-  // Requirement 6: Awards before completion -> empty
-  const premature = Multiclass.computeMulticlassChampions(
-    s,
-    false,
-    generalStandings,
-    cid => Multiclass.computeClassStandings(s, cid, db.drivers, db.races, normRace, norm),
-    null,
-    norm
-  );
-  assert.equal(premature.general, null);
-  assert.deepEqual(premature.classes, []);
-
-  // Requirement 6: Awards on completion -> General Champion + Individual Champion for EVERY class!
   const awards = Multiclass.computeMulticlassChampions(
     s,
     true,
-    generalStandings,
-    cid => Multiclass.computeClassStandings(s, cid, db.drivers, db.races, normRace, norm),
+    genSt,
+    cid => Multiclass.computeClassStandings(s, cid, db.drivers, db.races, normRace, norm, db),
     null,
-    norm
+    norm,
+    db
   );
-  assert.equal(awards.general.id, 'd1'); // Carlos
+  assert.equal(awards.general.id, 'dA'); // Piloto A
   assert.equal(awards.classes.length, 3);
-  assert.equal(awards.classes.find(c => c.categoryId === 'GT').champion.id, 'd1');  // Carlos (GTS)
-  assert.equal(awards.classes.find(c => c.categoryId === 'PRO').champion.id, 'd3'); // Fernando (PRO)
-  assert.equal(awards.classes.find(c => c.categoryId === 'AM').champion.id, 'd6');  // David (AM)
+  assert.equal(awards.classes.find(c => c.classId === 'PRO').champion.id, 'dA');
+  assert.equal(awards.classes.find(c => c.classId === 'AM').champion.id, 'dB'); // Tied 43-43, dB & dE both 1 win, tiebreaker -> dB (Piloto B < Piloto E)
+  assert.equal(awards.classes.find(c => c.classId === 'NOVATO').champion.id, 'dD');
 });
 
-test('Requirement 5: UI exposes multiclass tabs, config controls, dual race results, awards, and styles', () => {
+test('05: UI exposes driver-level builder, suggestions, tabs, profile level badges, DNF/penalty inputs, and styles', () => {
   assert.match(html, /<script src="multiclass\.js\?v=[^"]+"><\/script>/);
   assert.match(html, /id="champClassTabs"/);
   assert.match(html, /id="homeClassTabs"/);
   assert.match(html, /id="seasonMulticlassToggle"/);
-  assert.match(html, /id="newSeasonMulticlassCats"/);
-  assert.match(html, /id="newSeasonClassScoringList"/);
+  assert.match(html, /id="newSeasonClassList"/);
+  assert.match(html, /id="newSeasonSuggestBar"/);
   assert.match(html, /id="cfgMulticlassToggle"/);
-  assert.match(html, /id="cfgClassScoringList"/);
-  assert.match(html, /id="raceBuilderHead"/);
+  assert.match(html, /id="cfgClassList"/);
+  assert.match(html, /loadDefaultLevelPresets\('new'\)/);
+  assert.match(html, /addMulticlassLevel\('new'\)/);
 
   for (const fnName of [
     'isMulticlassSeason',
-    'getSeasonClasses',
+    'getSeasonClassObjects',
+    'getSeasonClassObject',
+    'getSeasonClassBadge',
     'getDriverClassInSeason',
     'classStandings',
     'classChampionOf',
     'allChampionsOf',
+    'getDriverClassChampionships',
     'setChampClassTab',
     'setHomeClassTab',
     'renderMulticlassTabsBar',
     'setRaceCardViewTab',
     'renderMulticlassRaceTable',
-    'toggleNewSeasonMulticlass',
-    'toggleCfgMulticlass',
+    'loadDefaultLevelPresets',
+    'addMulticlassLevel',
+    'moveMulticlassLevel',
+    'applyMulticlassSuggestions',
     'setSeasonDriverClass',
+    'applyDriverClassToHistory',
     'recomputeRaceBuilderPoints'
   ]) {
     assert.match(script, new RegExp(`(?:async\\s+)?function ${fnName}\\(`), `Expected script.js to define ${fnName}`);
@@ -311,16 +364,19 @@ test('Requirement 5: UI exposes multiclass tabs, config controls, dual race resu
     '.multiclassBadge',
     '.multiclassTabsBar',
     '.mcTabBtn',
+    '.mcLevelRow',
+    '.mcSuggestBar',
+    '.mcFixHistoryBtn',
+    '.badgeDnf',
+    '.badgePenalty',
     '.multiclassAwardsWrap',
-    '.mcAwardCard',
-    '.mcClassScoringCard',
     '.raceBuilder.is-multiclass'
   ]) {
     assert.ok(css.includes(selector), `Expected style.css to include ${selector}`);
   }
 });
 
-test('Firebase sync produces a safe incremental patch for multiclass seasons and dual-result races', () => {
+test('Firebase sync produces a safe incremental patch for driver-level multiclass seasons and dual-result races', () => {
   const remote = {
     updatedAt: 1000,
     activeSeason: 's1',
@@ -329,40 +385,42 @@ test('Firebase sync produces a safe incremental patch for multiclass seasons and
   };
   const snapshot = {
     updatedAt: 2000,
-    activeSeason: 's_mc',
+    activeSeason: 's_gts_mc',
     seasons: [
       { id: 's1', name: 'Copa GTS', category: 'GT', multiclass: false },
       {
-        id: 's_mc',
-        name: 'Copa Multiclase',
-        multiclass: true,
+        id: 's_gts_mc',
+        name: 'Copa GTS Multiclase',
         category: 'GT',
-        categories: ['GT', 'PRO', 'AM'],
-        generalScoring: { points: [25, 18, 15], pole: true, fast: false },
+        multiclass: true,
+        classes: Multiclass.DEFAULT_LEVEL_PRESETS,
+        generalScoring: { points: [25, 18, 15, 12, 10, 8], pole: false, fast: false },
         classScoring: {
-          GT: { points: [25, 18, 15], pole: true, fast: false },
-          PRO: { points: [20, 15, 12], pole: true, fast: false },
-          AM: { points: [15, 10, 8], pole: false, fast: false }
+          PRO: { points: [25, 18, 15], pole: false, fast: false },
+          AM: { points: [25, 18, 15], pole: false, fast: false },
+          NOVATO: { points: [25, 18, 15], pole: false, fast: false }
         },
-        driverClasses: { d1: 'GT', d3: 'PRO', d6: 'AM' }
+        driverClasses: { dA: 'PRO', dB: 'AM', dD: 'NOVATO' }
       }
     ],
     races: [
       {
         id: 'r_mc_1',
-        seasonId: 's_mc',
+        seasonId: 's_gts_mc',
+        category: 'GT',
         multiclass: true,
         results: [
-          { driverId: 'd1', position: 1, points: 26, classId: 'GT', classPosition: 1, classPoints: 26 },
-          { driverId: 'd3', position: 2, points: 18, classId: 'PRO', classPosition: 1, classPoints: 20 }
+          { driverId: 'dA', position: 1, points: 25, category: 'GT', classId: 'PRO', classPosition: 1, classPoints: 25 },
+          { driverId: 'dB', position: 2, points: 18, category: 'GT', classId: 'AM', classPosition: 1, classPoints: 25 }
         ]
       }
     ]
   };
   assert.deepEqual(FirebaseSync.missingProtectedEntities(remote, snapshot), []);
   const patch = FirebaseSync.buildUpdatePatch(remote, snapshot);
+  assert.equal(patch['seasons/1'].category, 'GT');
   assert.equal(patch['seasons/1'].multiclass, true);
-  assert.deepEqual(patch['seasons/1'].categories, ['GT', 'PRO', 'AM']);
-  assert.equal(patch['races/0'].results[1].classPosition, 1);
-  assert.equal(patch['races/0'].results[1].classPoints, 20);
+  assert.equal(patch['seasons/1'].classes.length, 3);
+  assert.equal(patch['races/0'].results[1].classId, 'AM');
+  assert.equal(patch['races/0'].results[1].classPoints, 25);
 });

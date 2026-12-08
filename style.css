@@ -3351,6 +3351,195 @@ body.is-boot-loading{
   font-size:10px;
   font-weight:800;
 }
+.mcAddClassRow{
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+  align-items:center;
+}
+.mcAddClassRow input:not([type="color"]){
+  flex:1;
+  min-width:130px;
+}
+.mcAddClassRow input[type="color"]{
+  width:46px;
+  height:38px;
+  padding:3px;
+  border-radius:8px;
+  background:#090d13;
+  border:1px solid #344052;
+  cursor:pointer;
+}
+.mcLevelsList{
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+}
+.mcLevelRow{
+  display:flex;
+  align-items:stretch;
+  gap:10px;
+  padding:10px 12px;
+  border-radius:12px;
+  background:#111824;
+  border:1px solid rgba(255,255,255,.08);
+  border-left:4px solid var(--cat-color,#3b82f6);
+}
+.mcLevelOrderCol{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:3px;
+  min-width:30px;
+}
+.mcOrderBtn{
+  width:24px;
+  height:22px;
+  padding:0;
+  border-radius:6px;
+  border:1px solid #344052;
+  background:#0b1018;
+  color:#cbd5e1;
+  font-size:11px;
+  font-weight:900;
+  cursor:pointer;
+}
+.mcOrderBtn:disabled{
+  opacity:.35;
+  cursor:not-allowed;
+}
+.mcOrderNum{
+  font-size:10px;
+  font-weight:900;
+  color:#94a3b8;
+}
+.mcLevelFields{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  min-width:0;
+}
+.mcLevelTopInputs,
+.mcLevelScoreInputs{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.mcLevelTopInputs input:not([type="color"]),
+.mcLevelScoreInputs input:not([type="checkbox"]){
+  flex:1;
+  min-width:110px;
+}
+.mcLvlColor{
+  width:38px;
+  height:34px;
+  padding:2px;
+  border-radius:8px;
+  background:#090d13;
+  border:1px solid #344052;
+  cursor:pointer;
+}
+.mcSuggestBar{
+  margin:10px 0 6px;
+  padding:10px 12px;
+  border-radius:11px;
+  background:rgba(59,130,246,.08);
+  border:1px solid rgba(59,130,246,.28);
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.mcSuggestRow{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.mcSuggestSelect{
+  background:#0a0e14;
+  color:#fff;
+  border:1px solid #344052;
+  border-radius:8px;
+  padding:5px 8px;
+  font-size:12px;
+}
+.mcSuggestThresholds{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.mcThresholdItem{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:4px 8px;
+  border-radius:8px;
+  background:#0c111a;
+  border:1px solid color-mix(in srgb, var(--cat-color,#3b82f6) 50%, transparent);
+  font-size:11px;
+  font-weight:800;
+  color:var(--cat-color,#fff);
+}
+.mcThresholdInput{
+  width:64px !important;
+  padding:3px 6px !important;
+  font-size:11px !important;
+}
+.mcFixHistoryBtn{
+  background:rgba(245,158,11,.14);
+  color:#fcd34d;
+  border:1px solid rgba(245,158,11,.4);
+  border-radius:6px;
+  padding:3px 7px;
+  font-size:10px;
+  font-weight:800;
+  cursor:pointer;
+  text-align:left;
+}
+.mcFixHistoryBtn:hover{
+  background:rgba(245,158,11,.24);
+}
+.mcExtraChecks{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex-wrap:wrap;
+  font-size:11px;
+}
+.mcPenInput{
+  width:52px !important;
+  padding:3px 5px !important;
+  font-size:11px !important;
+}
+.badgeDnf{
+  display:inline-flex;
+  align-items:center;
+  padding:2px 7px;
+  border-radius:999px;
+  font-size:10px;
+  font-weight:900;
+  background:rgba(239,68,68,.18);
+  color:#fca5a5;
+  border:1px solid rgba(239,68,68,.45);
+}
+.badgePenalty{
+  display:inline-flex;
+  align-items:center;
+  padding:2px 7px;
+  border-radius:999px;
+  font-size:10px;
+  font-weight:900;
+  background:rgba(245,158,11,.16);
+  color:#fcd34d;
+  border:1px solid rgba(245,158,11,.42);
+}
+.raceRowDnf td{
+  opacity:.72;
+}
 
 @media(max-width:900px){
   .raceBuilder.is-multiclass .raceRow.is-multiclass{

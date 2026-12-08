@@ -95,7 +95,7 @@ function renderChampCharts() {
         ? getValidatedClassTab(a, currentChampClassTab)
         : 'GENERAL';
     let isClassView = isMulti && activeClass !== 'GENERAL';
-    let classLabel = isClassView && typeof categoryLabel === 'function' ? categoryLabel(activeClass) : '';
+    let classLabel = isClassView && typeof getSeasonClassObject === 'function' ? getSeasonClassObject(a, activeClass).acronym : '';
     
     let races = db.races.filter(r => r.seasonId === a.id).slice().sort((x, y) => x.date.localeCompare(y.date) || String(x.id).localeCompare(String(y.id)));
     let st = isClassView && typeof classStandings === 'function' ? classStandings(a.id, activeClass) : standings(a.id);
@@ -140,7 +140,7 @@ function renderChampCharts() {
     const getRaceEntryForDriver = (r, driverId) => {
         let res = normalizeRaceResults(r).find(x => x.driverId === driverId);
         if (!res) return null;
-        if (isClassView && normalizeCategory(res.classId || res.category) !== activeClass) return null;
+        if (isClassView && res.classId !== activeClass) return null;
         return res;
     };
 
@@ -171,7 +171,7 @@ function renderChampCharts() {
     races.forEach((r) => {
         let res = normalizeRaceResults(r);
         if (isClassView) {
-            res = res.filter(x => normalizeCategory(x.classId || x.category) === activeClass);
+            res = res.filter(x => x.classId === activeClass);
         }
         res.forEach(x => {
             if (currentStats[x.driverId]) {
