@@ -764,14 +764,14 @@ function renderDriverHeadToHead() {
             <div style="display: flex; justify-content: center;">
                 ${avatar(dA, 'profileHeroPhoto')}
             </div>
-            <h2 style="margin: 10px 0 0;">${esc(dA.name)}</h2>
+            <h2 style="margin: 10px 0 4px;">${esc(dA.name)} ${typeof driverNumberBadge==='function'?driverNumberBadge(dA):''}</h2>
             <div class="muted small">${esc(dA.team)}</div>
         </div>
         <div class="card" style="text-align: center;">
             <div style="display: flex; justify-content: center;">
                 ${avatar(dB, 'profileHeroPhoto')}
             </div>
-            <h2 style="margin: 10px 0 0;">${esc(dB.name)}</h2>
+            <h2 style="margin: 10px 0 4px;">${esc(dB.name)} ${typeof driverNumberBadge==='function'?driverNumberBadge(dB):''}</h2>
             <div class="muted small">${esc(dB.team)}</div>
         </div>
     </div>

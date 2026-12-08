@@ -5901,3 +5901,186 @@ nav#nav button.active::after{
   margin-top:2px;
   display:inline-block;
 }
+.seasonOrgBadge{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:2px 9px 2px 6px;
+  border-radius:999px;
+  background:#F6F8FB;
+  border:1px solid var(--border);
+  color:var(--navy);
+  font-size:11px;
+  font-weight:800;
+  line-height:1.2;
+  vertical-align:middle;
+}
+.seasonOrgBadge.compact{
+  padding:2px 7px 2px 5px;
+  font-size:10px;
+}
+.seasonOrgLogo{
+  width:16px;
+  height:16px;
+  border-radius:4px;
+  object-fit:contain;
+  background:#FFFFFF;
+  flex-shrink:0;
+}
+.seasonOrgFallback{
+  width:16px;
+  height:16px;
+  border-radius:4px;
+  background:var(--navy);
+  color:#FFFFFF;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  font-size:8px;
+  font-weight:900;
+  flex-shrink:0;
+}
+.homeActiveChampsGrid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(270px,1fr));
+  gap:14px;
+}
+.homeActiveChampCard{
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:10px;
+  padding:16px;
+  border-radius:16px;
+  background:#FFFFFF;
+  border:1px solid var(--border);
+  box-shadow:var(--shadow-sm);
+  cursor:pointer;
+  transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease;
+}
+.homeActiveChampCard:hover{
+  transform:translateY(-2px);
+  border-color:var(--electric);
+  box-shadow:var(--shadow-md);
+}
+.homeActiveChampCard.is-selected{
+  border-color:var(--red);
+  box-shadow:0 6px 20px rgba(230,0,18,.1);
+}
+.homeActiveChampTop{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+  flex-wrap:wrap;
+}
+.homeActiveChampTitle{
+  margin:0;
+  font-size:17px;
+  font-weight:800;
+  color:var(--navy);
+  line-height:1.25;
+}
+.homeActiveChampMeta{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex-wrap:wrap;
+  font-size:12px;
+  color:var(--muted);
+}
+.driverNumBadge{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  padding:1px 7px;
+  border-radius:7px;
+  background:#EEF3FF;
+  border:1px solid rgba(22,79,219,.24);
+  color:var(--navy);
+  font-family:'Titillium Web',sans-serif;
+  font-size:12px;
+  font-weight:800;
+  letter-spacing:.2px;
+  line-height:1.35;
+  flex-shrink:0;
+}
+.driverNumBadge.lg{
+  font-size:15px;
+  padding:2px 10px;
+  border-radius:9px;
+  background:#0C1831;
+  border-color:#0C1831;
+  color:#FFFFFF;
+}
+.driverNumBadge.podiumNum{
+  font-size:11px;
+  padding:1px 6px;
+  margin-top:2px;
+}
+.profileAdminActions{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-left:auto;
+  flex-shrink:0;
+}
+.driverCardEditBtn{
+  padding:8px 13px !important;
+  font-size:12px !important;
+}
+.adminDriversToolbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-top:18px;
+  margin-bottom:10px;
+}
+.adminDriversSummary{
+  font-size:12px;
+  font-weight:700;
+  color:var(--muted);
+}
+.editDriverFormGrid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+  gap:10px;
+  margin-top:10px;
+}
+.editDriverField label{
+  display:block;
+  font-size:11px;
+  font-weight:800;
+  color:var(--muted);
+  margin-bottom:4px;
+  text-transform:uppercase;
+  letter-spacing:.35px;
+}
+.editNumberRow{
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+.editNumberRow input{
+  flex:1;
+}
+@media(max-width:640px){
+  .homeActiveChampsGrid{
+    grid-template-columns:1fr;
+  }
+  .profileAdminActions{
+    margin-left:0;
+    width:100%;
+    justify-content:center;
+    margin-top:8px;
+  }
+  .adminDriversToolbar{
+    flex-direction:column;
+    align-items:stretch;
+  }
+  .editDriverFormGrid{
+    grid-template-columns:1fr;
+  }
+}

@@ -77,7 +77,7 @@ test('4, 5 & 10. Non-destructive migration preserves 100% of MiniZRD data as fir
   assert.equal(legacyDb.organizations[0].name, 'MiniZRD');
   assert.equal(legacyDb.organizations[0].logo, 'logo.png');
   assert.equal(legacyDb.organizations[0].builtin, true);
-  assert.equal(legacyDb.activeOrganization, 'org_minizrd');
+  assert.equal(legacyDb.activeOrganization, 'ALL');
 
   // Only real registered discipline (Mini-Z) exists by default — NO uncreated disciplines like Karting/Rally/Drift until Admin creates them!
   assert.deepEqual(legacyDb.disciplines.map(d => d.id), ['miniz']);
@@ -321,4 +321,134 @@ test('11. Organization-scoped categories enforce mandatory org, isolate standing
   assert.match(script, /function renderSeasonCategoryRadiosForOrg\(/);
   assert.match(script, /function onSeasonOrgChange\(/);
   assert.match(script, /requireOrganization:true/);
+});
+
+test('12. RACECORE GLOBAL defaults to ALL view, aggregates active championships without creating a separate org, and displays org logos', () => {
+  const db = {
+    organizations: [
+      { ...OrgLib.DEFAULT_MINIZRD_ORG },
+      { id: 'org_adorc', name: 'ADOCAR RC', acronym: 'ADORC', logo: 'adorc.png', admins: ['admin@adocarc.org'], disciplines: ['miniz'] },
+      { id: 'org_kart', name: 'Karting RD', acronym: 'KRD', logo: 'krd.png', disciplines: ['miniz'] }
+    ],
+    seasons: [
+      { id: 's_miniz_arch', name: 'MiniZ Archivado', organizationId: 'org_minizrd', archived: true },
+      { id: 's_miniz_act', name: 'MiniZ Activo 2026', organizationId: 'org_minizrd', archived: false },
+      { id: 's_adorc_act', name: 'Copa ADOCAR 2026', organizationId: 'org_adorc', archived: false },
+      { id: 's_kart_act', name: 'Copa Karting 2026', organizationId: 'org_kart', archived: false }
+    ]
+  };
+
+  OrgLib.ensureOrganizationsMigration(db);
+  assert.equal(db.activeOrganization, 'ALL');
+  assert.equal(db.organizations.some(o => o.name === 'RACECORE GLOBAL' || o.id === 'ALL'), false);
+
+  // RACECORE GLOBAL sees all active championships across every organization
+  assert.deepEqual(
+    OrgLib.getOrganizationSeasons(db, 'ALL', false).map(s => s.id),
+    ['s_miniz_act', 's_adorc_act', 's_kart_act']
+  );
+  // Each specific organization sees ONLY its own championships
+  assert.deepEqual(OrgLib.getOrganizationSeasons(db, 'org_minizrd', false).map(s => s.id), ['s_miniz_act']);
+  assert.deepEqual(OrgLib.getOrganizationSeasons(db, 'org_adorc', false).map(s => s.id), ['s_adorc_act']);
+  assert.deepEqual(OrgLib.getOrganizationSeasons(db, 'org_kart', false).map(s => s.id), ['s_kart_act']);
+
+  assert.match(script, /let selectedPublicOrgId='ALL'/);
+  assert.match(script, /RACECORE GLOBAL/);
+  assert.match(script, /function getSeasonOrgBadgeHtml\(/);
+  assert.match(script, /function renderHomeActiveChamps\(/);
+  assert.match(html, /id="homeActiveChampsSection"/);
+  assert.match(html, /id="homeActiveChampsGrid"/);
+});
+
+test('13. Admin permissions and driver profile editing protect history and respect org boundaries', () => {
+  const db = {
+    organizations: [
+      { ...OrgLib.DEFAULT_MINIZRD_ORG, admins: ['miniz@minizrd.com'] },
+      { id: 'org_adorc', name: 'ADOCAR RC', acronym: 'ADORC', admins: ['admin@adocarc.org'] }
+    ],
+    globalAdmins: ['super@racecore.gg'],
+    drivers: [
+      { id: 'd_miniz', name: 'Carlos', organizationIds: ['org_minizrd'] },
+      { id: 'd_shared', name: 'Fernando', organizationIds: ['org_minizrd', 'org_adorc'] },
+      { id: 'd_adorc', name: 'Luis', organizationIds: ['org_adorc'] }
+    ],
+    seasons: [],
+    races: []
+  };
+
+  // Unauthenticated cannot edit
+  assert.equal(OrgLib.getAdminAccess(db, '').isAuthenticated, false);
+  assert.equal(OrgLib.canAdminEditDriver(db, '', 'd_miniz'), false);
+
+  // Explicit global admin or primary RACECORE admin (not restricted to a single sub-org) edits everything
+  assert.equal(OrgLib.getAdminAccess(db, 'super@racecore.gg').isGlobalAdmin, true);
+  assert.equal(OrgLib.getAdminAccess(db, 'owner@racecore.gg').isGlobalAdmin, true);
+  assert.equal(OrgLib.canAdminEditDriver(db, 'owner@racecore.gg', 'd_miniz'), true);
+  assert.equal(OrgLib.canAdminEditDriver(db, 'owner@racecore.gg', 'd_adorc'), true);
+  assert.equal(OrgLib.canAdminEditOrganization(db, 'owner@racecore.gg', 'org_minizrd'), true);
+
+  // Organization-scoped admin edits ONLY pilots and settings of their own organization
+  const adorcAccess = OrgLib.getAdminAccess(db, 'ADMIN@ADOCARC.ORG');
+  assert.equal(adorcAccess.isAuthenticated, true);
+  assert.equal(adorcAccess.isGlobalAdmin, false);
+  assert.deepEqual(adorcAccess.orgIds, ['org_adorc']);
+  assert.equal(OrgLib.canAdminEditOrganization(db, 'admin@adocarc.org', 'org_adorc'), true);
+  assert.equal(OrgLib.canAdminEditOrganization(db, 'admin@adocarc.org', 'org_minizrd'), false);
+  assert.equal(OrgLib.canAdminEditDriver(db, 'admin@adocarc.org', 'd_adorc'), true);
+  assert.equal(OrgLib.canAdminEditDriver(db, 'admin@adocarc.org', 'd_shared'), true);
+  assert.equal(OrgLib.canAdminEditDriver(db, 'admin@adocarc.org', 'd_miniz'), false);
+
+  // Driver edit modal & update flow in script.js
+  assert.match(script, /function editDriver\(id\)/);
+  assert.match(script, /async function updateDriverFromForm\(id\)/);
+  assert.match(script, /updateDriverFromForm\(id\)[\s\S]*document\.getElementById\('mName'\)/);
+  assert.match(script, /updateDriverFromForm\(id\)[\s\S]*const saved=await save\(\)/);
+  assert.match(script, /cacheCurrentDb\('rollback-driver'\)/);
+  assert.match(script, /Editar perfil/);
+  assert.match(script, /if\(s\.archived \|\| isSeasonComplete\(s\.id\)\) return;/);
+});
+
+test('14. Permanent unique pilot numbers (1-999) preserve existing numbers and prevent duplicates', () => {
+  const existingNumbers = ['61', '55', '21', '16', '26', '27', '02', '45'];
+  const db = {
+    drivers: [
+      ...existingNumbers.map((num, idx) => ({ id: `d_keep_${idx}`, name: `Existing ${idx}`, number: num })),
+      ...Array.from({ length: 26 }, (_, idx) => ({ id: `d_new_${idx}`, name: `Missing ${idx}`, number: '' }))
+    ]
+  };
+
+  const firstRun = OrgLib.ensureDriverNumbers(db);
+  assert.equal(firstRun.changed, true);
+  assert.equal(firstRun.assigned.length, 26);
+
+  // Existing 8 pilot numbers stay completely unchanged (including '02')
+  existingNumbers.forEach((num, idx) => {
+    assert.equal(db.drivers[idx].number, num);
+  });
+
+  // All 34 numbers must be valid 1..999 and 100% unique (no numeric duplicates)
+  const keys = db.drivers.map(d => OrgLib.driverNumberNumericKey(d.number));
+  assert.ok(keys.every(k => Number.isInteger(k) && k >= 1 && k <= 999));
+  assert.equal(new Set(keys).size, 34);
+
+  // Subsequent runs do NOT regenerate or alter already assigned permanent numbers
+  const snapshotBefore = db.drivers.map(d => d.number);
+  const secondRun = OrgLib.ensureDriverNumbers(db);
+  assert.equal(secondRun.changed, false);
+  assert.equal(secondRun.assigned.length, 0);
+  assert.deepEqual(db.drivers.map(d => d.number), snapshotBefore);
+
+  // Admin manual number validation prevents duplicates (including '2' vs '02') and out-of-range values
+  assert.equal(OrgLib.validateDriverNumber(db, '2', 'd_new_0').ok, false);
+  assert.equal(OrgLib.validateDriverNumber(db, '02', 'd_keep_6').ok, true);
+  assert.equal(OrgLib.validateDriverNumber(db, '0', 'd_new_0').ok, false);
+  assert.equal(OrgLib.validateDriverNumber(db, '1000', 'd_new_0').ok, false);
+
+  const unusedNum = OrgLib.pickRandomAvailableDriverNumber(db.drivers, 'd_new_0');
+  assert.equal(OrgLib.validateDriverNumber(db, unusedNum, 'd_new_0').ok, true);
+
+  // UI renders driver numbers across profiles, standings, results, and driver cards
+  assert.match(script, /function driverNumberBadge\(/);
+  assert.match(html, /id="btnAutoAssignNumbers"/);
+  assert.match(analysis, /driverNumberBadge/);
 });

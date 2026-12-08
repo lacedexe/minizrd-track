@@ -92,8 +92,8 @@
 
     // Always guarantee MiniZRD is preserved as official base organization (with logo.png)
     const savedBase = existingOrgs.find(o => o && o.id === DEFAULT_ORG_ID);
-    const restoredName = (!savedBase?.name || savedBase.name === 'RACE GLOBAL') ? DEFAULT_MINIZRD_ORG.name : savedBase.name;
-    const restoredAcronym = (!savedBase?.acronym || savedBase.acronym === 'RACE GLOBAL') ? DEFAULT_MINIZRD_ORG.acronym : savedBase.acronym;
+    const restoredName = (!savedBase?.name || savedBase.name === 'RACE GLOBAL' || savedBase.name === 'RACECORE GLOBAL') ? DEFAULT_MINIZRD_ORG.name : savedBase.name;
+    const restoredAcronym = (!savedBase?.acronym || savedBase.acronym === 'RACE GLOBAL' || savedBase.acronym === 'RACECORE GLOBAL') ? DEFAULT_MINIZRD_ORG.acronym : savedBase.acronym;
     const restoredLogo = (!savedBase?.logo || savedBase.logo === 'racecore-logo.png') ? DEFAULT_MINIZRD_ORG.logo : savedBase.logo;
     orgMap.set(DEFAULT_ORG_ID, {
       ...DEFAULT_MINIZRD_ORG,
@@ -137,7 +137,7 @@
 
     db.organizations = Array.from(orgMap.values());
     if (!db.activeOrganization || (db.activeOrganization !== ALL_ORGS_ID && !orgMap.has(db.activeOrganization))) {
-      db.activeOrganization = DEFAULT_ORG_ID;
+      db.activeOrganization = ALL_ORGS_ID;
     }
 
     // Non-destructive tagging of existing MiniZRD entities (preserves every field and historical record)
@@ -397,6 +397,131 @@
     };
   }
 
+  function normalizeEmail(email) {
+    return String(email || '').trim().toLowerCase();
+  }
+
+  function getAdminAccess(db, userEmail) {
+    const norm = normalizeEmail(userEmail);
+    if (!norm) {
+      return { isAuthenticated: false, isGlobalAdmin: false, orgIds: [] };
+    }
+    const orgs = Array.isArray(db?.organizations) ? db.organizations : [];
+    const allOrgIds = orgs.map(o => o && o.id).filter(Boolean);
+    const globalList = Array.isArray(db?.globalAdmins) ? db.globalAdmins.map(normalizeEmail).filter(Boolean) : [];
+    const assignedOrgIds = orgs
+      .filter(o => o && Array.isArray(o.admins) && o.admins.map(normalizeEmail).includes(norm))
+      .map(o => o.id);
+    const isGlobalAdmin =
+      globalList.includes(norm) ||
+      Boolean(db?.superAdminEmail && normalizeEmail(db.superAdminEmail) === norm) ||
+      assignedOrgIds.length === 0;
+    return {
+      isAuthenticated: true,
+      isGlobalAdmin,
+      orgIds: isGlobalAdmin ? allOrgIds : assignedOrgIds
+    };
+  }
+
+  function canAdminEditOrganization(db, userEmail, orgId) {
+    const access = getAdminAccess(db, userEmail);
+    if (!access.isAuthenticated) return false;
+    if (access.isGlobalAdmin) return true;
+    return Boolean(orgId && access.orgIds.includes(orgId));
+  }
+
+  function canAdminEditDriver(db, userEmail, driverOrId) {
+    const access = getAdminAccess(db, userEmail);
+    if (!access.isAuthenticated) return false;
+    const drivers = Array.isArray(db?.drivers) ? db.drivers : [];
+    const driverObj = typeof driverOrId === 'string'
+      ? drivers.find(d => d && d.id === driverOrId)
+      : driverOrId;
+    if (!driverObj) return false;
+    if (access.isGlobalAdmin) return true;
+    const driverOrgIds = getDriverOrganizations(db, driverObj.id).map(o => o.id);
+    return driverOrgIds.some(oid => access.orgIds.includes(oid));
+  }
+
+  function driverNumberNumericKey(value) {
+    const raw = String(value ?? '').trim().replace(/^#+/, '').trim();
+    if (!/^\d+$/.test(raw)) return null;
+    const num = Number(raw);
+    if (!Number.isInteger(num) || num < 1 || num > 999) return null;
+    return num;
+  }
+
+  function normalizeDriverNumber(value) {
+    const raw = String(value ?? '').trim().replace(/^#+/, '').trim();
+    if (!raw) return '';
+    const num = driverNumberNumericKey(raw);
+    if (num === null) return '';
+    if (/^0\d{1,2}$/.test(raw)) return raw;
+    return String(num);
+  }
+
+  function pickRandomAvailableDriverNumber(drivers, excludeDriverId = null, rng = Math.random) {
+    const used = new Set();
+    (Array.isArray(drivers) ? drivers : []).forEach(d => {
+      if (!d || (excludeDriverId && d.id === excludeDriverId)) return;
+      const key = driverNumberNumericKey(d.number);
+      if (key !== null) used.add(key);
+    });
+    const available = [];
+    for (let i = 1; i <= 999; i++) {
+      if (!used.has(i)) available.push(i);
+    }
+    if (!available.length) return '';
+    const randomFn = typeof rng === 'function' ? rng : Math.random;
+    const idx = Math.max(0, Math.min(available.length - 1, Math.floor(randomFn() * available.length)));
+    return String(available[idx]);
+  }
+
+  function ensureDriverNumbers(db, rng = Math.random) {
+    const drivers = Array.isArray(db?.drivers) ? db.drivers : [];
+    const used = new Set();
+    drivers.forEach(d => {
+      if (!d || typeof d !== 'object') return;
+      const key = driverNumberNumericKey(d.number);
+      if (key !== null) used.add(key);
+    });
+    const available = [];
+    for (let i = 1; i <= 999; i++) {
+      if (!used.has(i)) available.push(i);
+    }
+    const randomFn = typeof rng === 'function' ? rng : Math.random;
+    const assigned = [];
+    drivers.forEach(d => {
+      if (!d || typeof d !== 'object') return;
+      if (driverNumberNumericKey(d.number) !== null) return;
+      if (!available.length) return;
+      const idx = Math.max(0, Math.min(available.length - 1, Math.floor(randomFn() * available.length)));
+      const chosen = available.splice(idx, 1)[0];
+      used.add(chosen);
+      d.number = String(chosen);
+      assigned.push({ id: d.id, name: d.name, number: d.number });
+    });
+    return { changed: assigned.length > 0, assigned };
+  }
+
+  function validateDriverNumber(db, rawValue, editingDriverId = null) {
+    const raw = String(rawValue ?? '').trim().replace(/^#+/, '').trim();
+    if (!raw) {
+      return { ok: false, empty: true, error: 'El número de piloto es obligatorio (1–999).' };
+    }
+    const numKey = driverNumberNumericKey(raw);
+    if (numKey === null) {
+      return { ok: false, error: 'El número de piloto debe ser un entero entre 1 y 999.' };
+    }
+    const conflict = (Array.isArray(db?.drivers) ? db.drivers : []).find(d =>
+      d && d.id !== editingDriverId && driverNumberNumericKey(d.number) === numKey
+    );
+    if (conflict) {
+      return { ok: false, error: `El número #${numKey} ya está asignado a "${conflict.name}". Elige otro número entre 1 y 999.` };
+    }
+    return { ok: true, number: normalizeDriverNumber(raw), numericKey: numKey };
+  }
+
   return {
     DEFAULT_ORG_ID,
     ALL_ORGS_ID,
@@ -416,6 +541,15 @@
     getDriverDisciplines,
     applyDropWorstScores,
     validateOrganizationInput,
-    validateDisciplineInput
+    validateDisciplineInput,
+    normalizeEmail,
+    getAdminAccess,
+    canAdminEditOrganization,
+    canAdminEditDriver,
+    driverNumberNumericKey,
+    normalizeDriverNumber,
+    pickRandomAvailableDriverNumber,
+    ensureDriverNumbers,
+    validateDriverNumber
   };
 });
