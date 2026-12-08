@@ -645,8 +645,9 @@ function syncCurrentDbToFirebase(silent=false,{allowedDeletions=[]}={}){
     const code=e?.code||'sync-failed',status=Number(e?.status||0);
     console.warn('Firebase save:',code,e?.message||'');
     const serverDetail=String(e?.serverDetail||'').replace(/[\r\n]+/g,' ').slice(0,180);
+    const missingDetail=Array.isArray(e?.missing)&&e.missing.length?` [${e.missing.slice(0,5).join(', ')}]`:'';
     let message=code==='destructive-write-blocked'
-      ?'Protección de datos activada: Firebase no recibió la escritura porque faltaban registros existentes. Ningún dato remoto fue eliminado.'
+      ?`Protección de datos activada: Firebase no recibió la escritura porque faltaban registros existentes${missingDetail}. Ningún dato remoto fue eliminado. Recarga la página con Ctrl+F5 e inténtalo nuevamente.`
       :code==='firebase-string-too-large'
       ?'La imagen seleccionada supera el límite individual de Firebase. Usa una imagen JPG, PNG o WebP más pequeña; ningún dato remoto fue modificado.'
       :status===401||status===403

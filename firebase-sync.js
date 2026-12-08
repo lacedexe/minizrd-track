@@ -19,6 +19,7 @@
   }
 
   const PROTECTED_ENTITY_COLLECTIONS=['seasons','drivers','tracks','races','teams','newsHistory','categories','organizations','disciplines'];
+  const LEGACY_PLACEHOLDER_DISCIPLINE_IDS=new Set(['circuit','karting','simracing','rc','rally','drift','drag','endurance']);
 
   function entityKey(item,index){
     if(item&&typeof item==='object')return String(item.id||item.storyKey||item.raceId||item.driverId||`index:${index}`);
@@ -33,7 +34,7 @@
       const afterKeys=new Set(after.map(entityKey));
       before.forEach((item,index)=>{
         // Allow automatic cleanup of legacy auto-seeded unused placeholder disciplines while protecting miniz and all admin-created disciplines
-        if(collection==='disciplines'&&item&&typeof item==='object'&&item.builtin&&!item.custom&&item.id!=='miniz')return;
+        if(collection==='disciplines'&&item&&typeof item==='object'&&!item.custom&&item.id!=='miniz'&&(item.builtin||LEGACY_PLACEHOLDER_DISCIPLINE_IDS.has(String(item.id||''))))return;
         const key=entityKey(item,index);
         if(!afterKeys.has(key))missing.push(`${collection}/${key}`);
       });
