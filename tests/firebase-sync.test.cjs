@@ -191,3 +191,46 @@ test('a database larger than 16 MB sends only the new record through REST PATCH'
   assert.match(calls[1].url,/writeSizeLimit=unlimited/);
   assert.equal(result.ok,true);
 });
+
+test('allows automatic cleanup of unused LM_GYRO while blocking deletion if LM_GYRO has remote history',async()=>{
+  const catGt={id:'GT',name:'GTS'};
+  const catGtp={id:'GTP',name:'GTP'};
+  const catLm={id:'LM_GYRO',name:'LM GYRO'};
+  const catProAm={id:'PRO_AM',name:'PRO/AM'};
+  const catAdorc1={id:'cat_adorc_1',name:'1/5 STOCK'};
+  const catAdorc2={id:'cat_adorc_2',name:'1/8 GT'};
+
+  const remoteUnused={updatedAt:600,categories:[catGt,catGtp,catLm,catProAm,catAdorc1,catAdorc2],seasons:[],races:[],drivers:[],tracks:[],newsHistory:[]};
+  const snapshotCleaned={updatedAt:601,categories:[catGt,catGtp,catProAm,catAdorc1,catAdorc2],seasons:[],races:[],drivers:[],tracks:[],newsHistory:[]};
+  assert.deepEqual(missingProtectedEntities(remoteUnused,snapshotCleaned),[]);
+
+  let sentPatch=null;
+  const okRes=await conditionalPatch({
+    databaseURL:'https://example.firebaseio.com',
+    snapshot:snapshotCleaned,
+    expectedUpdatedAt:600,
+    getIdToken:async()=>'id-token',
+    fetchImpl:async(url,options)=>{
+      if(options.method==='GET')return response({etag:'"cat-clean"',json:remoteUnused});
+      sentPatch=JSON.parse(options.body);
+      return response({status:204});
+    }
+  });
+  assert.equal(okRes.ok,true);
+  assert.equal(sentPatch['categories/2/id'],'PRO_AM');
+  assert.equal(sentPatch['categories/5'],null);
+
+  const remoteWithHistory={...remoteUnused,seasons:[{id:'s_lm',category:'LM_GYRO'}]};
+  const snapshotWithSeason={...snapshotCleaned,seasons:[{id:'s_lm',category:'LM_GYRO'}]};
+  assert.deepEqual(missingProtectedEntities(remoteWithHistory,snapshotWithSeason),['categories/LM_GYRO']);
+  await assert.rejects(
+    conditionalPatch({
+      databaseURL:'https://example.firebaseio.com',
+      snapshot:snapshotWithSeason,
+      expectedUpdatedAt:600,
+      getIdToken:async()=>'id-token',
+      fetchImpl:async()=>response({etag:'"cat-hist"',json:remoteWithHistory})
+    }),
+    error=>error.code==='destructive-write-blocked'&&error.missing.includes('categories/LM_GYRO')
+  );
+});

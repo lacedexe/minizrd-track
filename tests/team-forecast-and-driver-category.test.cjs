@@ -14,7 +14,7 @@ test('index.html contains category selector for driver creation', () => {
   assert.match(html, /name="driverCategoryRadio"/);
   assert.match(html, /value="GT"/);
   assert.match(html, /value="GTP"/);
-  assert.match(html, /value="LM_GYRO"/);
+  assert.doesNotMatch(html, /value="LM_GYRO"/);
   assert.match(html, /value="PRO_AM"/);
   assert.match(html, /updateDriverCatRadioStyle/);
 });

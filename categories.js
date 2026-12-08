@@ -53,19 +53,6 @@
       order: 1
     }),
     Object.freeze({
-      id: 'LM_GYRO',
-      name: 'LM GYRO',
-      acronym: 'LM GYRO',
-      color: '#22c55e',
-      organizationId: DEFAULT_ORG_ID,
-      description: 'Categoría oficial LM GYRO de MiniZRD.',
-      icon: '🟢',
-      className: 'lmgyro',
-      competitiveWeight: 58,
-      archived: false,
-      order: 2
-    }),
-    Object.freeze({
       id: 'PRO_AM',
       name: 'PRO/AM',
       acronym: 'PRO/AM',
@@ -76,9 +63,11 @@
       className: 'proam',
       competitiveWeight: 43,
       archived: false,
-      order: 3
+      order: 2
     })
   ]);
+
+  const LEGACY_REMOVED_CATEGORY_IDS = Object.freeze(['LM_GYRO']);
 
   function normalizeCompetitiveWeight(value, fallback = DEFAULT_CUSTOM_COMPETITIVE_WEIGHT){
     const raw = value === '' || value === null || value === undefined ? Number(fallback) : Number(value);
@@ -300,7 +289,7 @@
       if(!byId.has(id)) byId.set(id, merged);
     });
 
-    // Garantizar que las 4 categorías predeterminadas de MiniZRD existan sin sobrescribir cambios ya guardados
+    // Garantizar que las 3 categorías predeterminadas de MiniZRD existan sin sobrescribir cambios ya guardados
     DEFAULT_CATEGORIES.forEach(defCat => {
       if(!byId.has(defCat.id)){
         byId.set(defCat.id, cloneCategory(defCat, defCat.order));
@@ -335,12 +324,24 @@
     });
     (db.tracks || []).forEach(t => {
       if(t?.records && typeof t.records === 'object'){
-        Object.keys(t.records).forEach(c => collectId(c, t?.organizationId));
+        Object.entries(t.records).forEach(([c, rec]) => {
+          const hasData = typeof rec === 'string' ? Boolean(rec.trim()) : Boolean(rec && (rec.time || rec.driverId));
+          if(hasData) collectId(c, t?.organizationId);
+        });
+      }
+      if(t?.recordLMGYRO && (t.recordLMGYRO.time || t.recordLMGYRO.driverId)){
+        collectId('LM_GYRO', t?.organizationId);
       }
     });
     (db.newsHistory || []).forEach(n => {
       collectId(n?.cat, n?.organizationId);
       if(Array.isArray(n?.categoryIds)) n.categoryIds.forEach(c => collectId(c, n?.organizationId));
+    });
+
+    LEGACY_REMOVED_CATEGORY_IDS.forEach(removedId => {
+      if(byId.has(removedId) && !referencedIds.has(removedId)){
+        byId.delete(removedId);
+      }
     });
 
     let nextOrder = byId.size;
@@ -698,6 +699,7 @@
     DEFAULT_COMPETITIVE_WEIGHTS,
     COMPETITIVE_WEIGHT_PRESETS,
     DEFAULT_CATEGORIES,
+    LEGACY_REMOVED_CATEGORY_IDS,
     LEGACY_RECORD_FIELDS,
     LEGACY_TITLE_FIELDS,
     QUICK_COLOR_SWATCHES,

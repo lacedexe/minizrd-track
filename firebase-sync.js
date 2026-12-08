@@ -20,6 +20,34 @@
 
   const PROTECTED_ENTITY_COLLECTIONS=['seasons','drivers','tracks','races','teams','newsHistory','categories','organizations','disciplines'];
   const LEGACY_PLACEHOLDER_DISCIPLINE_IDS=new Set(['circuit','karting','simracing','rc','rally','drift','drag','endurance']);
+  const LEGACY_REMOVED_CATEGORY_IDS=new Set(['LM_GYRO']);
+
+  function normRemovedCatAlias(value){
+    const raw=String(value||'').trim();
+    const up=raw.toUpperCase().replace(/[\s\/-]+/g,'_');
+    return (up==='LMGYRO'||up==='LM_GYRO')?'LM_GYRO':raw;
+  }
+
+  function categoryHasRemoteUsage(remote,catId){
+    const target=normRemovedCatAlias(catId);
+    if(!target)return false;
+    if((Array.isArray(remote?.seasons)?remote.seasons:[]).some(s=>normRemovedCatAlias(s?.category)===target))return true;
+    if((Array.isArray(remote?.races)?remote.races:[]).some(r=>normRemovedCatAlias(r?.category)===target))return true;
+    if((Array.isArray(remote?.drivers)?remote.drivers:[]).some(d=>{
+      if(normRemovedCatAlias(d?.category)===target)return true;
+      if(Array.isArray(d?.categories)&&d.categories.some(c=>normRemovedCatAlias(c)===target))return true;
+      return Number(d?.career?.categoryTitles?.[target]||0)>0;
+    }))return true;
+    if((Array.isArray(remote?.tracks)?remote.tracks:[]).some(t=>{
+      const rec=t?.records?.[target];
+      if(rec&&(rec.time||rec.driverId))return true;
+      return target==='LM_GYRO'&&Boolean(t?.recordLMGYRO&&(t.recordLMGYRO.time||t.recordLMGYRO.driverId));
+    }))return true;
+    return (Array.isArray(remote?.newsHistory)?remote.newsHistory:[]).some(n=>{
+      if(normRemovedCatAlias(n?.cat)===target)return true;
+      return Array.isArray(n?.categoryIds)&&n.categoryIds.some(c=>normRemovedCatAlias(c)===target);
+    });
+  }
 
   function entityKey(item,index){
     if(item&&typeof item==='object')return String(item.id||item.storyKey||item.raceId||item.driverId||`index:${index}`);
@@ -35,6 +63,8 @@
       before.forEach((item,index)=>{
         // Allow automatic cleanup of legacy auto-seeded unused placeholder disciplines while protecting miniz and all admin-created disciplines
         if(collection==='disciplines'&&item&&typeof item==='object'&&!item.custom&&item.id!=='miniz'&&(item.builtin||LEGACY_PLACEHOLDER_DISCIPLINE_IDS.has(String(item.id||''))))return;
+        // Allow automatic cleanup of removed default categories (e.g. LM_GYRO) when remote holds zero historical records for them
+        if(collection==='categories'&&item&&typeof item==='object'&&LEGACY_REMOVED_CATEGORY_IDS.has(String(item.id||''))&&!categoryHasRemoteUsage(remote,String(item.id||'')))return;
         const key=entityKey(item,index);
         if(!afterKeys.has(key))missing.push(`${collection}/${key}`);
       });

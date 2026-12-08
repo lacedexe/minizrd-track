@@ -26,7 +26,7 @@ test('ensureCategoriesCatalog migrates defaults and recovers orphan historical c
 
   assert.ok(ids.includes('GT'));
   assert.ok(ids.includes('GTP'));
-  assert.ok(ids.includes('LM_GYRO'));
+  assert.ok(!ids.includes('LM_GYRO'));
   assert.ok(ids.includes('PRO_AM'));
   assert.ok(ids.includes('cat_gtp50'));
   assert.equal(db.categories.find(c => c.id === 'PRO_AM').color, '#2563eb');
@@ -215,4 +215,33 @@ test('script.js integrates validateCategoryInput correctly and preserves rollbac
   assert.match(script, /validation\.data\.name/);
   assert.match(script, /validateCategoryInput\(db,\{name,acronym,color:rawHex,description,competitiveWeight:rawWeight\},id\)/);
   assert.equal((script.match(/cacheCurrentDb\('rollback'\)/g) || []).length, 5);
+});
+
+test('ensureCategoriesCatalog prunes unused LM_GYRO while preserving it if historical records exist', () => {
+  const cleanDb = {
+    categories: [
+      { id: 'GT', name: 'GTS', acronym: 'GTS', organizationId: 'org_minizrd' },
+      { id: 'GTP', name: 'GTP', acronym: 'GTP', organizationId: 'org_minizrd' },
+      { id: 'LM_GYRO', name: 'LM GYRO', acronym: 'LM GYRO', organizationId: 'org_minizrd' },
+      { id: 'PRO_AM', name: 'PRO/AM', acronym: 'PRO/AM', organizationId: 'org_minizrd' }
+    ],
+    seasons: [],
+    races: [],
+    drivers: [],
+    tracks: [],
+    newsHistory: []
+  };
+  CategoriesLib.ensureCategoriesCatalog(cleanDb);
+  assert.equal(cleanDb.categories.some(c => c.id === 'LM_GYRO'), false);
+
+  const histDb = {
+    categories: [{ id: 'LM_GYRO', name: 'LM GYRO', acronym: 'LM GYRO', organizationId: 'org_minizrd' }],
+    seasons: [{ id: 's_lm', name: 'Copa LM', category: 'LM_GYRO', organizationId: 'org_minizrd' }],
+    races: [],
+    drivers: [],
+    tracks: [],
+    newsHistory: []
+  };
+  CategoriesLib.ensureCategoriesCatalog(histDb);
+  assert.equal(histDb.categories.some(c => c.id === 'LM_GYRO'), true);
 });

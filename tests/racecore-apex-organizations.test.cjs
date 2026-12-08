@@ -230,7 +230,7 @@ test('11. Organization-scoped categories enforce mandatory org, isolate standing
   CategoriesLib.ensureCategoriesCatalog(db);
 
   // Existing MiniZRD categories are preserved and strictly linked to org_minizrd
-  for (const legacyId of ['GT', 'GTP', 'LM_GYRO', 'PRO_AM']) {
+  for (const legacyId of ['GT', 'GTP', 'PRO_AM']) {
     const cat = db.categories.find(c => c.id === legacyId);
     assert.ok(cat, `Expected MiniZRD category ${legacyId} to exist`);
     assert.equal(cat.organizationId, 'org_minizrd');
@@ -302,7 +302,7 @@ test('11. Organization-scoped categories enforce mandatory org, isolate standing
   const minizCats = CategoriesLib.getCategoriesForOrganization(db, 'org_minizrd', false);
   const adorcCats = CategoriesLib.getCategoriesForOrganization(db, 'org_adorc', false);
   const adorcViaOrgLib = OrgLib.getOrganizationCategories(db, 'org_adorc', false);
-  assert.deepEqual(minizCats.map(c => c.id), ['GT', 'GTP', 'LM_GYRO', 'PRO_AM']);
+  assert.deepEqual(minizCats.map(c => c.id), ['GT', 'GTP', 'PRO_AM']);
   assert.deepEqual(adorcCats.map(c => c.id), ['cat_adorc_18', adorcGtsId]);
   assert.deepEqual(adorcViaOrgLib.map(c => c.id), ['cat_adorc_18', adorcGtsId]);
 

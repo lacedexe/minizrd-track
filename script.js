@@ -13,8 +13,7 @@ const OrgLib=window.RaceCoreOrganizations;
 let CATEGORIES={
   GT:{key:'GT',id:'GT',name:'GTS',acronym:'GTS',label:'GTS',color:'#f59e0b',description:'Categoría oficial GTS de MiniZRD.',icon:'🏎️',className:'gt',archived:false,order:0},
   GTP:{key:'GTP',id:'GTP',name:'GTP',acronym:'GTP',label:'GTP',color:'#ef4444',description:'Categoría oficial GTP de MiniZRD.',icon:'⚡',className:'gtp',archived:false,order:1},
-  LM_GYRO:{key:'LM_GYRO',id:'LM_GYRO',name:'LM GYRO',acronym:'LM GYRO',label:'LM GYRO',color:'#22c55e',description:'Categoría oficial LM GYRO de MiniZRD.',icon:'🟢',className:'lmgyro',archived:false,order:2},
-  PRO_AM:{key:'PRO_AM',id:'PRO_AM',name:'PRO/AM',acronym:'PRO/AM',label:'PRO/AM',color:'#2563eb',description:'Categoría oficial PRO/AM de MiniZRD.',icon:'🔵',className:'proam',archived:false,order:3}
+  PRO_AM:{key:'PRO_AM',id:'PRO_AM',name:'PRO/AM',acronym:'PRO/AM',label:'PRO/AM',color:'#2563eb',description:'Categoría oficial PRO/AM de MiniZRD.',icon:'🔵',className:'proam',archived:false,order:2}
 };
 let CATEGORY_KEYS=Object.keys(CATEGORIES);
 CATEGORIES.GTS=CATEGORIES.GT;

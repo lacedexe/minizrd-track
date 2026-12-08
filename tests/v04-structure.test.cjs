@@ -10,9 +10,12 @@ const analysis = fs.readFileSync(path.join(root, 'analysis.js'), 'utf8');
 
 const categoriesModule = fs.readFileSync(path.join(root, 'categories.js'), 'utf8');
 
-test('LM GYRO is an official data category', () => {
-  assert.match(script, /LM_GYRO:\{key:'LM_GYRO'/);
-  assert.match(categoriesModule, /id:\s*'LM_GYRO'/);
+test('LM_GYRO is removed from default categories while GT, GTP, and PRO_AM remain official', () => {
+  assert.doesNotMatch(script, /LM_GYRO:\{key:'LM_GYRO'/);
+  assert.doesNotMatch(categoriesModule, /id:\s*'LM_GYRO'/);
+  for (const catId of ['GT', 'GTP', 'PRO_AM']) {
+    assert.match(categoriesModule, new RegExp(`id:\\s*'${catId}'`));
+  }
   assert.match(script, /CATEGORY_KEYS=/);
   assert.match(script, /recordLMGYRO/);
 });
@@ -37,13 +40,13 @@ test('v0.4 derived modules are present', () => {
   ]) assert.match(script, new RegExp(`function ${name}\\(`));
 });
 
-test('public UI exposes filters, forecast, news and Hall of Fame modules', () => {
-  for (const id of ['homeNewsHero', 'homeNews', 'resultsForecast', 'bestDuo', 'hallRecords', 'btnRankLMGYRO', 'btnRankTeams']) {
+test('public UI exposes filters, forecast, news and Hall of Fame modules without LM GYRO', () => {
+  for (const id of ['homeNewsHero', 'homeNews', 'resultsForecast', 'bestDuo', 'hallRecords', 'btnRankTeams']) {
     assert.match(html, new RegExp(`id="${id}"`));
   }
   assert.match(html, /PRONÓSTICOS DE LA SIGUIENTE RONDA/);
   assert.match(html, /RACECORE Newsroom/);
-  assert.match(html, /data-driver-category="LM_GYRO"/);
+  assert.doesNotMatch(html, /LM_GYRO|LM GYRO/);
 });
 
 test('newsroom is derived from official sporting events', () => {
