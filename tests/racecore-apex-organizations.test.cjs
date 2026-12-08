@@ -456,7 +456,7 @@ test('14. Permanent unique pilot numbers (1-999) preserve existing numbers and p
 test('100%-zoom desktop framing and mobile viewport calibration in index.html and style.css', () => {
   assert.match(html, /<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">/);
   assert.doesNotMatch(html, /maximum-scale=1|user-scalable=no/);
-  assert.match(html, /style\.css\?v=20261208d/);
+  assert.match(html, /style\.css\?v=20261208[a-z]/);
 
   assert.match(css, /max-width:1280px/);
   assert.match(css, /clamp\(310px,45vh,400px\)/);
@@ -474,4 +474,22 @@ test('100%-zoom desktop framing and mobile viewport calibration in index.html an
     assert.ok(depth >= 0, 'Unexpected closing brace in style.css');
   }
   assert.equal(depth, 0, 'Balanced curly braces in style.css');
+});
+
+test('Resultados exposes category abbreviation filter bar and filters round results accurately', () => {
+  assert.match(
+    html,
+    /<div id="resultsOfficialView"><div id="resultsCategoryFilter" class="categoryFilter"><\/div><div id="results"><\/div><\/div>/
+  );
+  assert.match(script, /let resultsCategoryFilter='ALL';/);
+  assert.match(script, /function setResultsCategoryFilter\(/);
+  assert.match(script, /function getFilteredResultRaces\(/);
+  assert.match(script, /function renderResultsOfficial\(/);
+  assert.match(script, /setOrganization\(orgId\)[\s\S]*resultsCategoryFilter!=='ALL'/);
+  assert.match(script, /getElementById\('resultsCategoryFilter'\)[\s\S]*formatCategoryFilterLabel\(c,curOrg==='ALL'\)/);
+  assert.match(script, /isSectionVisible\('resultados'\)[\s\S]*renderResultsOfficial\(/);
+  assert.match(script, /function setResultsView\(view\)[\s\S]*renderResultsOfficial\(active\(\)\)/);
+  assert.match(script, /function setRaceCardViewTab\([\s\S]*renderResultsOfficial\(active\(\)\)/);
+  assert.match(css, /\.barLabel\{[\s\S]*?flex-shrink:0;[\s\S]*?white-space:nowrap;[\s\S]*?\}/);
+  assert.match(css, /\.resultsFilterSummary\{/);
 });

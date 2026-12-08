@@ -800,6 +800,7 @@ function setOrganization(orgId){
     if(seasonsArchivedCategoryFilter!=='ALL'&&!validOrgCatIds.has(seasonsArchivedCategoryFilter))seasonsArchivedCategoryFilter='ALL';
     if(driverCategoryFilter!=='ALL'&&!validOrgCatIds.has(driverCategoryFilter))driverCategoryFilter='ALL';
     if(teamsCategoryFilter!=='ALL'&&!validOrgCatIds.has(teamsCategoryFilter))teamsCategoryFilter='ALL';
+    if(resultsCategoryFilter!=='ALL'&&!validOrgCatIds.has(resultsCategoryFilter))resultsCategoryFilter='ALL';
     if(champSwitcherCategoryFilter!=='ALL'&&!validOrgCatIds.has(champSwitcherCategoryFilter))champSwitcherCategoryFilter='ALL';
     if(currentRankTab!=='general'&&currentRankTab!=='teams'&&!validOrgCatIds.has(currentRankTab))currentRankTab='general';
     const newCatOrgEl=document.getElementById('newCatOrg');
@@ -1970,6 +1971,7 @@ let seasonsCategoryFilter='ALL';
 let seasonsArchivedSearchQuery='';
 let seasonsArchivedCategoryFilter='ALL';
 let teamsCategoryFilter='ALL';
+let resultsCategoryFilter='ALL';
 
 function toggleChampionshipSwitcher(force){
   const panel=document.getElementById('champSwitcherPanel');
@@ -2209,6 +2211,56 @@ function setTeamsCategoryFilter(category){
   renderTeams();
   renderDynamicCategoryControls(active());
 }
+function setResultsCategoryFilter(category){
+  resultsCategoryFilter=category==='ALL'?'ALL':normalizeCategory(category);
+  renderResultsOfficial(active());
+  renderDynamicCategoryControls(active());
+}
+function getFilteredResultRaces(categoryFilter=resultsCategoryFilter,activeSeasonObj=active()){
+  const orgVisibleSeasons=getOrgSeasons(false);
+  const orgAllSeasons=getOrgSeasons(true);
+  const seasonById=new Map((db.seasons||[]).map(s=>[s.id,s]));
+  const sortRacesDesc=list=>list.slice().sort((x,y)=>String(y.date||'').localeCompare(String(x.date||''))||String(y.id||'').localeCompare(String(x.id||'')));
+  const raceMatchesCat=(r,catId)=>{
+    const season=seasonById.get(r.seasonId);
+    return normalizeCategory(r.category||season?.category||'GT')===catId||(season?seasonHasCategory(season,catId):false);
+  };
+  if(categoryFilter==='ALL'){
+    if(orgVisibleSeasons.length){
+      const visibleIds=new Set(orgVisibleSeasons.map(s=>s.id));
+      return{races:sortRacesDesc((db.races||[]).filter(r=>visibleIds.has(r.seasonId))),usedArchivedFallback:false};
+    }
+    if(activeSeasonObj){
+      return{races:sortRacesDesc((db.races||[]).filter(r=>r.seasonId===activeSeasonObj.id)),usedArchivedFallback:Boolean(activeSeasonObj.archived)};
+    }
+    const allOrgIds=new Set(orgAllSeasons.map(s=>s.id));
+    return{races:sortRacesDesc((db.races||[]).filter(r=>allOrgIds.has(r.seasonId))),usedArchivedFallback:allOrgIds.size>0};
+  }
+  const catId=normalizeCategory(categoryFilter);
+  const activeCatSeasons=orgVisibleSeasons.filter(s=>seasonHasCategory(s,catId));
+  if(activeCatSeasons.length){
+    const activeCatIds=new Set(activeCatSeasons.map(s=>s.id));
+    return{races:sortRacesDesc((db.races||[]).filter(r=>activeCatIds.has(r.seasonId)&&raceMatchesCat(r,catId))),usedArchivedFallback:false};
+  }
+  const archivedCatIds=new Set(orgAllSeasons.filter(s=>seasonHasCategory(s,catId)).map(s=>s.id));
+  return{races:sortRacesDesc((db.races||[]).filter(r=>archivedCatIds.has(r.seasonId)&&raceMatchesCat(r,catId))),usedArchivedFallback:archivedCatIds.size>0};
+}
+function renderResultsOfficial(activeSeasonObj=active()){
+  if(!isSectionVisible('resultados'))return;
+  const el=document.getElementById('results');
+  if(!el)return;
+  const {races,usedArchivedFallback}=getFilteredResultRaces(resultsCategoryFilter,activeSeasonObj);
+  if(!races.length){
+    el.innerHTML=resultsCategoryFilter!=='ALL'
+      ? `<div class="empty">No hay resultados de rondas registrados en la categoría ${esc(categoryLabel(resultsCategoryFilter))}.</div>`
+      : '<div class="empty">No hay resultados en esta temporada.</div>';
+    return;
+  }
+  const summaryHtml=resultsCategoryFilter!=='ALL'
+    ? `<div class="resultsFilterSummary">${getCategoryBadge(resultsCategoryFilter)}<span>${races.length} ronda${races.length===1?'':'s'} ${usedArchivedFallback?'(archivo histórico)':'en campeonatos activos'}</span></div>`
+    : '';
+  el.innerHTML=summaryHtml+races.map(r=>raceCard(r)).join('');
+}
 function formatCategoryFilterLabel(c,showOrgWhenGlobal=true){
   const orgObj=getCategoryOrgObj(c);
   const needsTag=Boolean(showOrgWhenGlobal&&orgObj&&(currentOrgId()==='ALL'||currentRankScope==='global')&&hasDuplicateCategoryAcronymAcrossOrgs(c.acronym));
@@ -2302,6 +2354,14 @@ function renderDynamicCategoryControls(a){
     if(teamsCategoryFilter!=='ALL'&&!cats.some(c=>c.id===teamsCategoryFilter))teamsCategoryFilter='ALL';
     tf.innerHTML=`<button class="${teamsCategoryFilter==='ALL'?'active':''}" onclick="setTeamsCategoryFilter('ALL')">Todos</button>`+
       cats.map(c=>`<button class="dynamicCatFilter ${teamsCategoryFilter===c.id?'active':''}" style="${CategoriesLib.buildCategoryStyleVars(c)}" onclick="setTeamsCategoryFilter('${esc(c.id)}')">${formatCategoryFilterLabel(c,curOrg==='ALL')}</button>`).join('');
+  }
+  // 5. Filtro en Resultados por abreviación de categoría (separado por organización)
+  const rf=document.getElementById('resultsCategoryFilter');
+  if(rf){
+    const cats=orgAllCats.filter(c=>!c.archived||resultsCategoryFilter===c.id);
+    if(resultsCategoryFilter!=='ALL'&&!cats.some(c=>c.id===resultsCategoryFilter))resultsCategoryFilter='ALL';
+    rf.innerHTML=`<button class="${resultsCategoryFilter==='ALL'?'active':''}" data-results-category="ALL" onclick="setResultsCategoryFilter('ALL')">Todas</button>`+
+      cats.map(c=>`<button class="dynamicCatFilter ${resultsCategoryFilter===c.id?'active':''}" data-results-category="${esc(c.id)}" style="${CategoriesLib.buildCategoryStyleVars(c)}" onclick="setResultsCategoryFilter('${esc(c.id)}')">${formatCategoryFilterLabel(c,curOrg==='ALL')}</button>`).join('');
   }
   // 5. Tabs de Hall of Fame + teaser descripción
   renderRankTabs();
@@ -2542,8 +2602,7 @@ function render(){
       renderChampRounds(a.id);
     }
     if(isSectionVisible('resultados')){
-      let seasonRaces=db.races.filter(r=>r.seasonId===a.id).slice().sort((x,y)=>y.date.localeCompare(x.date));
-      document.getElementById('results').innerHTML=seasonRaces.map(r=>raceCard(r)).join('')||'<div class="empty">No hay resultados en esta temporada.</div>';
+      renderResultsOfficial(a);
     }
     if(isSectionVisible('temporadas')){
       renderSeasonsPublicSection();
@@ -2568,7 +2627,7 @@ function render(){
       document.getElementById('standings').innerHTML='<div class="empty">Crea un campeonato para ver la clasificación o selecciona uno archivado en Temporadas.</div>';
       document.getElementById('champRounds').innerHTML='<div class="empty">No hay rondas todavía.</div>';
     }
-    if(isSectionVisible('resultados'))document.getElementById('results').innerHTML='<div class="empty">No hay resultados todavía.</div>';
+    if(isSectionVisible('resultados'))renderResultsOfficial(null);
     if(isSectionVisible('temporadas'))renderSeasonsPublicSection();
   }
 
@@ -2640,11 +2699,8 @@ function setRaceCardViewTab(raceId,classId,context='results'){
     renderAdminRaces();
     return;
   }
-  let a=active();
-  if(a&&isSectionVisible('resultados')){
-    let seasonRaces=db.races.filter(r=>r.seasonId===a.id).slice().sort((x,y)=>y.date.localeCompare(x.date));
-    let el=document.getElementById('results');
-    if(el)el.innerHTML=seasonRaces.map(r=>raceCard(r)).join('')||'<div class="empty">No hay resultados en esta temporada.</div>';
+  if(isSectionVisible('resultados')){
+    renderResultsOfficial(active());
   }
 }
 
@@ -9040,7 +9096,7 @@ async function deleteNewsItem(id){
   render();
 }
 
-function setResultsView(view){currentResultsView=view==='forecast'?'forecast':'official';document.getElementById('resultsOfficialView')?.classList.toggle('hidden',currentResultsView!=='official');document.getElementById('resultsForecastView')?.classList.toggle('hidden',currentResultsView!=='forecast');document.getElementById('btnResultsOfficial')?.classList.toggle('active',currentResultsView==='official');document.getElementById('btnResultsForecast')?.classList.toggle('active',currentResultsView==='forecast');if(currentResultsView==='forecast')renderResultsForecast()}
+function setResultsView(view){currentResultsView=view==='forecast'?'forecast':'official';document.getElementById('resultsOfficialView')?.classList.toggle('hidden',currentResultsView!=='official');document.getElementById('resultsForecastView')?.classList.toggle('hidden',currentResultsView!=='forecast');document.getElementById('btnResultsOfficial')?.classList.toggle('active',currentResultsView==='official');document.getElementById('btnResultsForecast')?.classList.toggle('active',currentResultsView==='forecast');if(currentResultsView==='forecast')renderResultsForecast();else renderResultsOfficial(active());}
 function projectionLevel(index,total){if(index===0)return'Muy alta';if(index<Math.max(2,Math.ceil(total*.3)))return'Alta';if(index<Math.max(4,Math.ceil(total*.6)))return'Media-alta';return'Media'}
 function calculateTeamForecast(season,nextEvent,p){
   if(!season||!nextEvent||!p)return [];
