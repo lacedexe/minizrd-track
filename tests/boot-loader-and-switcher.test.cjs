@@ -9,10 +9,10 @@ const script = fs.readFileSync(path.join(root, 'script.js'), 'utf8');
 const analysis = fs.readFileSync(path.join(root, 'analysis.js'), 'utf8');
 
 test('index.html includes responsive boot loader, switcher, deferred Chart.js and dynamic admin panels', () => {
-  assert.match(html, /<link rel="preload" as="image" href="logo\.png">/);
+  assert.match(html, /<link rel="preload" as="image" href="racecore-logo-dark\.png">/);
   assert.match(html, /id="appBootLoader"/);
   assert.match(html, /<body class="is-boot-loading">/);
-  assert.match(html, /Cargando MINIZ RD\.\.\./);
+  assert.match(html, /Cargando RACECORE\.\.\./);
   assert.match(html, /id="btnBootRetry"/);
   assert.match(html, /id="btnBootUseCache"/);
   assert.match(html, /id="localLoadingBar"/);

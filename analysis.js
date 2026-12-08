@@ -202,7 +202,7 @@ function renderChampCharts() {
         });
     };
     
-    let isLight = document.body.classList.contains('light');
+    let isLight = true;
     let maxDrivers = Math.max(8, top10.length);
     
     // =========================================================================
@@ -580,7 +580,7 @@ function createOrUpdateChart(canvasId, type, data, options = {}) {
     if (!el) return;
     let ctx = el.getContext('2d');
     
-    let isLight = document.body.classList.contains('light');
+    let isLight = true;
     
     let defaultOptions = {
         responsive: true,

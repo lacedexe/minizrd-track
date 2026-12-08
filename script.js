@@ -7,6 +7,7 @@ const dbRef = database.ref('minizrd_data');
 
 const CategoriesLib=window.MiniZRDCategories;
 const MulticlassLib=window.MiniZRDMulticlass;
+const OrgLib=window.RaceCoreOrganizations;
 let CATEGORIES={
   GT:{key:'GT',id:'GT',name:'GTS',acronym:'GTS',label:'GTS',color:'#f59e0b',description:'Categoría oficial GTS de MiniZRD.',icon:'🏎️',className:'gt',archived:false,order:0},
   GTP:{key:'GTP',id:'GTP',name:'GTP',acronym:'GTP',label:'GTP',color:'#ef4444',description:'Categoría oficial GTP de MiniZRD.',icon:'⚡',className:'gtp',archived:false,order:1},
@@ -66,9 +67,10 @@ function categoryFullName(value){return categoryObject(value).name}
 const CATEGORY_DIFFICULTY=window.MiniZRDCategoryDifficulty.CATEGORY_DIFFICULTY;
 function getCategoryDifficulty(category){return window.MiniZRDCategoryDifficulty.getCategoryDifficulty(category)}
 
-const demo={site:'MiniZRD',activeSeason:null,points:[25,18,15,12,10,8,6,4,2,1],pole:false,fast:false,categories:[],seasons:[],drivers:[],tracks:[],races:[],teams:[],newsHistory:[]};
+const demo={site:'RACECORE',activeOrganization:'org_minizrd',activeSeason:null,points:[25,18,15,12,10,8,6,4,2,1],pole:false,fast:false,organizations:[],disciplines:[],categories:[],seasons:[],drivers:[],tracks:[],races:[],teams:[],newsHistory:[]};
 let savedLocal=null;try{savedLocal=JSON.parse(localStorage.getItem('minizrd_data'));}catch(e){}
 let db=savedLocal&&savedLocal.seasons?savedLocal:JSON.parse(JSON.stringify(demo));
+let selectedPublicOrgId=savedLocal?.activeOrganization||'org_minizrd';
 const _initialLocalSeason=savedLocal?.seasons?.find(s=>s.id===savedLocal?.activeSeason);
 let selectedPublicSeasonId=(_initialLocalSeason&&!_initialLocalSeason.archived)?_initialLocalSeason.id:null;
 function normStats(x){return {points:+(x?.points||0),starts:+(x?.starts||0),wins:+(x?.wins||0),podiums:+(x?.podiums||0),poles:+(x?.poles||0),fast:+(x?.fast||0),titles:+(x?.titles||0),teamTitles:+(x?.teamTitles||0)} }
@@ -81,7 +83,11 @@ function isNoTeamName(str){
 
 function initDbStructure(){
   invalidateDerivedCache();
-  if(!db.site || db.site==='MiniZRD Lopez Track')db.site='MiniZRD';
+  if(!db.site || db.site==='MiniZRD Lopez Track' || db.site==='MiniZRD')db.site='RACECORE';
+  if(OrgLib)OrgLib.ensureOrganizationsMigration(db);
+  if(!selectedPublicOrgId || (selectedPublicOrgId!=='ALL' && !(db.organizations||[]).some(o=>o.id===selectedPublicOrgId))){
+    selectedPublicOrgId=db.activeOrganization||'org_minizrd';
+  }
   if(!Array.isArray(db.newsHistory))db.newsHistory=[];
   if(!Array.isArray(db.teams))db.teams=[];
   // Purga de seguridad: JAMÁS permitir una entidad llamada "Sin Equipo" o similar
@@ -313,7 +319,7 @@ async function idbSetSnapshot(snapshot){
   });
 }
 
-function setBootLoaderState(state,title='Cargando MINIZ RD...',sub='Sincronizando campeonatos, clasificaciones y estadísticas oficiales'){
+function setBootLoaderState(state,title='Cargando RACECORE...',sub='THE CORE OF COMPETITION · Sincronizando organizaciones, campeonatos y estadísticas oficiales'){
   const el=document.getElementById('appBootLoader');
   if(!el)return;
   const titleEl=document.getElementById('bootLoaderTitle');
@@ -452,7 +458,7 @@ function triggerLocalLoading(durationMs=240){
 }
 async function retryInitialLoad(){
   bootFinishPending=false;
-  setBootLoaderState('loading','Cargando MINIZ RD...','Reintentando conexión con la base oficial...');
+  setBootLoaderState('loading','Cargando RACECORE...','Reintentando conexión con la base oficial...');
   startBootWatchdog();
   try{
     const controller=typeof AbortController!=='undefined'?new AbortController():null;
@@ -489,7 +495,7 @@ async function retryInitialLoad(){
     setFirebaseSyncState('synced','Guardado en Firebase');
   }catch(err){
     clearBootTimer();
-    setBootLoaderState('error','Error de conexión al cargar MINIZ RD',`No se pudieron obtener los datos oficiales (${err?.message||'sin conexión'}). Puedes reintentar ahora.`);
+    setBootLoaderState('error','Error de conexión al cargar RACECORE',`No se pudieron obtener los datos oficiales (${err?.message||'sin conexión'}). Puedes reintentar ahora.`);
   }
 }
 async function continueWithCachedData(){
@@ -595,7 +601,7 @@ dbRef.on('value',snapshot=>{
   setFirebaseSyncState('error','Error al leer Firebase');
   clearBootTimer();
   if(!bootDone){
-    setBootLoaderState('error','Error al cargar MINIZ RD',`No se pudo leer la base de datos (${error?.code||'error de servidor'}).`);
+    setBootLoaderState('error','Error al cargar RACECORE',`No se pudo leer la base de datos (${error?.code||'error de servidor'}).`);
   }
 });
 
@@ -672,21 +678,72 @@ function save(options={}){
   render();
   return syncTask;
 }
+function currentOrgId(){
+  if(!OrgLib)return 'org_minizrd';
+  const id=selectedPublicOrgId||db.activeOrganization||OrgLib.DEFAULT_ORG_ID;
+  if(id===OrgLib.ALL_ORGS_ID)return OrgLib.ALL_ORGS_ID;
+  if((db.organizations||[]).some(o=>o.id===id))return id;
+  return OrgLib.DEFAULT_ORG_ID;
+}
+function activeOrganization(){
+  if(!OrgLib)return {id:'org_minizrd',name:'MiniZRD',acronym:'MINIZRD',logo:'logo.png',country:'República Dominicana',disciplines:['miniz'],defaultDiscipline:'miniz'};
+  return OrgLib.getOrganization(db,currentOrgId());
+}
+function getDisciplineInfo(disciplineId){
+  if(!OrgLib)return {id:disciplineId||'miniz',name:'Mini-Z',acronym:'MINI-Z',icon:'⚡',color:'#0EA5E9'};
+  return OrgLib.getDiscipline(db,disciplineId||'miniz');
+}
+function getDisciplineBadge(disciplineId){
+  const d=getDisciplineInfo(disciplineId);
+  return `<span class="disciplineBadge" style="--disc-color:${esc(d.color||'#164FDB')}">${esc(d.icon||'🏁')} ${esc(d.acronym||d.name)}</span>`;
+}
+function getOrgSeasons(includeArchived=true){
+  if(!OrgLib||!Array.isArray(db.organizations)||!db.organizations.length){
+    const list=db.seasons||[];
+    return includeArchived?list:list.filter(s=>!s.archived);
+  }
+  return OrgLib.getOrganizationSeasons(db,currentOrgId(),includeArchived);
+}
+function setOrganization(orgId){
+  if(!orgId||!OrgLib)return;
+  selectedPublicOrgId=orgId;
+  db.activeOrganization=orgId;
+  const orgSeasons=getOrgSeasons(false);
+  const allOrgSeasons=getOrgSeasons(true);
+  const currentActiveInOrg=allOrgSeasons.find(s=>s.id===db.activeSeason);
+  if(!currentActiveInOrg){
+    const nextS=orgSeasons[0]||allOrgSeasons[0]||null;
+    db.activeSeason=nextS?nextS.id:null;
+    selectedPublicSeasonId=nextS&&!nextS.archived?nextS.id:null;
+  }
+  invalidateDerivedCache();
+  triggerLocalLoading(180);
+  if(isAdmin&&orgId!==OrgLib.ALL_ORGS_ID)save();
+  else{cacheCurrentDb('org');idbSetSnapshot(db);render();}
+}
 function isSeasonArchived(seasonOrId){
   const s=typeof seasonOrId==='object'?seasonOrId:(db.seasons||[]).find(x=>x.id===seasonOrId);
   return Boolean(s&&s.archived);
 }
 function getVisibleSeasons(){
-  return (db.seasons||[]).filter(s=>!s.archived);
+  return getOrgSeasons(false);
 }
 function getArchivedSeasons(){
-  return (db.seasons||[]).filter(s=>!!s.archived);
+  return getOrgSeasons(true).filter(s=>!!s.archived);
 }
-function active(){if(!db.seasons?.length)return null;return db.seasons.find(s=>s.id===db.activeSeason)||db.seasons.find(s=>!s.archived)||db.seasons[0]}
+function active(){
+  const pool=getOrgSeasons(true);
+  if(!pool.length)return null;
+  return pool.find(s=>s.id===db.activeSeason)||pool.find(s=>!s.archived)||pool[0];
+}
 function setSeason(id){
   if(!id)return;
   const target=(db.seasons||[]).find(s=>s.id===id);
   if(!target)return;
+  if(OrgLib&&target.organizationId&&currentOrgId()!==OrgLib.ALL_ORGS_ID&&target.organizationId!==currentOrgId()){
+    selectedPublicOrgId=target.organizationId;
+    db.activeOrganization=target.organizationId;
+  }
   selectedPublicSeasonId=id;
   db.activeSeason=id;
   invalidateDerivedCache();
@@ -909,13 +966,18 @@ function normalizeRaceResults(r){
 function autoSeasonStats(seasonId){
   if(_derivedCache.seasonStats.has(seasonId))return _derivedCache.seasonStats.get(seasonId);
   let out={};
-  db.drivers.forEach(d=>out[d.id]=emptyStats());
+  const s=db.seasons.find(x=>x.id===seasonId);
+  const dropCount=Math.max(0,Number(s?.dropWorstRounds||0)||0);
+  const racePtsMap={};
+  db.drivers.forEach(d=>{out[d.id]=emptyStats();racePtsMap[d.id]=[];});
   db.races.filter(r=>r.seasonId===seasonId).forEach(r=>{
     normalizeRaceResults(r).forEach(x=>{
       if(!out[x.driverId])return;
       const st=out[x.driverId];
+      const pts=Number(x.points)||0;
       st.starts++;
-      st.points+=Number(x.points)||0;
+      st.points+=pts;
+      racePtsMap[x.driverId].push(pts);
       if(x.dnf){
         st.dnfs=(st.dnfs||0)+1;
       }else{
@@ -928,6 +990,14 @@ function autoSeasonStats(seasonId){
       if(x.fast&&!x.dnf)st.fast++;
     });
   });
+  if(dropCount>0&&OrgLib){
+    Object.keys(out).forEach(did=>{
+      const res=OrgLib.applyDropWorstScores(racePtsMap[did],dropCount);
+      out[did].rawPoints=out[did].points;
+      out[did].droppedPoints=res.dropped;
+      out[did].points=res.total;
+    });
+  }
   _derivedCache.seasonStats.set(seasonId,out);
   return out;
 }
@@ -1248,10 +1318,28 @@ function getSeasonDrivers(seasonId){let s=db.seasons.find(x=>x.id===seasonId);if
 function getSeasonStatus(s){let done=db.races.filter(r=>r.seasonId===s.id).length,rounds=Number(s.rounds)||0;if(rounds>0&&done>=rounds)return{text:'Finalizado',cls:'finalizado',icon:'🏁'};if(done>0)return{text:'En curso',cls:'enCurso',icon:'🟢'};return{text:'Próximamente',cls:'proximamente',icon:'⏳'}}
 function standings(seasonId=db.activeSeason){
   if(seasonId&&_derivedCache.driverStandings.has(seasonId))return _derivedCache.driverStandings.get(seasonId);
+  let s=db.seasons.find(x=>x.id===seasonId);
   let list=getSeasonDrivers(seasonId);
   let seen=new Set();
   const uniqueList=list.filter(d=>{if(!d||seen.has(d.id))return false;seen.add(d.id);return true;});
-  const out=uniqueList.map(d=>({...d,_s:seasonStatsFor(d,seasonId)})).sort(MulticlassLib?MulticlassLib.compareStandingsEntries:((a,b)=>b._s.points-a._s.points||b._s.wins-a._s.wins||b._s.podiums-a._s.podiums||b._s.starts-a._s.starts||a.name.localeCompare(b.name)));
+  const tb=s?.tieBreaker||'wins_podiums_best';
+  const comparator=(a,b)=>{
+    if(b._s.points!==a._s.points)return b._s.points-a._s.points;
+    if(tb==='best_finish'){
+      const ab=Number.isFinite(a._s.bestFinish)?a._s.bestFinish:9999;
+      const bb=Number.isFinite(b._s.bestFinish)?b._s.bestFinish:9999;
+      if(ab!==bb)return ab-bb;
+    }
+    if(b._s.wins!==a._s.wins)return b._s.wins-a._s.wins;
+    if(tb!=='wins_best'&&b._s.podiums!==a._s.podiums)return b._s.podiums-a._s.podiums;
+    const ab=Number.isFinite(a._s.bestFinish)?a._s.bestFinish:9999;
+    const bb=Number.isFinite(b._s.bestFinish)?b._s.bestFinish:9999;
+    if(ab!==bb)return ab-bb;
+    if(b._s.poles!==a._s.poles)return b._s.poles-a._s.poles;
+    if(b._s.starts!==a._s.starts)return b._s.starts-a._s.starts;
+    return String(a.name||'').localeCompare(String(b.name||''));
+  };
+  const out=uniqueList.map(d=>({...d,_s:seasonStatsFor(d,seasonId)})).sort(comparator);
   if(seasonId)_derivedCache.driverStandings.set(seasonId,out);
   return out;
 }
@@ -1635,18 +1723,74 @@ function sortTeamDriversByPerformance(drivers, teamId){
 }
 
 let currentRankTab='general';
+let currentRankScope='org'; // 'global' | 'org' | 'discipline' | 'class'
+let currentRankDiscipline='miniz';
+let currentRankClass='GTS';
+
+function setRankScope(scope){
+  currentRankScope=['global','org','discipline','class'].includes(scope)?scope:'org';
+  renderRankScopeBar();
+  renderRanking();
+}
+function setRankDiscipline(discId){
+  currentRankDiscipline=discId||'miniz';
+  currentRankScope='discipline';
+  renderRankScopeBar();
+  renderRanking();
+}
+function setRankClass(classId){
+  currentRankClass=classId||'GTS';
+  currentRankScope='class';
+  renderRankScopeBar();
+  renderRanking();
+}
+function getAvailableMulticlassIds(){
+  const map=new Map();
+  (db.seasons||[]).forEach(s=>{
+    if(isMulticlassSeason(s)){
+      getSeasonClassObjects(s).forEach(co=>{
+        if(!map.has(co.id))map.set(co.id,co);
+      });
+    }
+  });
+  if(!map.size&&MulticlassLib){
+    MulticlassLib.DEFAULT_MULTICLASS_CLASSES.forEach(co=>map.set(co.id,co));
+  }
+  return Array.from(map.values());
+}
+function renderRankScopeBar(){
+  const bar=document.getElementById('rankScopeBar');
+  if(!bar)return;
+  const org=activeOrganization();
+  const discs=db.disciplines||(OrgLib?OrgLib.DEFAULT_DISCIPLINES:[]);
+  const classes=getAvailableMulticlassIds();
+  if(!classes.some(c=>c.id===currentRankClass)&&classes.length)currentRankClass=classes[0].id;
+  bar.innerHTML=`
+    <div class="rankScopePills">
+      <button type="button" class="rankScopeBtn ${currentRankScope==='org'?'active':''}" onclick="setRankScope('org')">🏢 ${esc(org?org.name:'Organización')}</button>
+      <button type="button" class="rankScopeBtn ${currentRankScope==='global'?'active':''}" onclick="setRankScope('global')">🌐 RACECORE Global</button>
+      <button type="button" class="rankScopeBtn ${currentRankScope==='discipline'?'active':''}" onclick="setRankScope('discipline')">🏁 Por Disciplina</button>
+      <button type="button" class="rankScopeBtn ${currentRankScope==='class'?'active':''}" onclick="setRankScope('class')">🎯 Por Clase Competitiva</button>
+    </div>
+    ${currentRankScope==='discipline'?`<div class="rankSubSelectWrap"><span class="small muted">Disciplina:</span><select class="rankSubSelect" onchange="setRankDiscipline(this.value)">${discs.map(d=>`<option value="${esc(d.id)}" ${d.id===currentRankDiscipline?'selected':''}>${esc(d.icon||'🏁')} ${esc(d.name)}</option>`).join('')}</select></div>`:''}
+    ${currentRankScope==='class'?`<div class="rankSubSelectWrap"><span class="small muted">Clase competitiva:</span><select class="rankSubSelect" onchange="setRankClass(this.value)">${classes.map(c=>`<option value="${esc(c.id)}" ${c.id===currentRankClass?'selected':''}>${esc(c.acronym)} (${esc(c.name)})</option>`).join('')}</select></div>`:''}
+  `;
+}
+
 function setRankCategory(cat){
   currentRankTab=cat==='general'||cat==='teams'?cat:normalizeCategory(cat);
   triggerLocalLoading(160);
   renderRankTabs();
+  renderRankScopeBar();
   const sub=document.getElementById('rankSubtitle');
   const hint=document.getElementById('rankHint');
+  const orgName=activeOrganization()?.name||'RACECORE';
   if(currentRankTab==='general'){
-    if(sub)sub.textContent='Ranking global jerárquico de MINIZ RD: pondera cada resultado según el nivel competitivo de su categoría, profundidad de parrilla y calidad de rivales.';
-    if(hint)hint.innerHTML='<b>Rating General Global 0–99:</b> mide la jerarquía competitiva en toda la liga ponderando el nivel de cada categoría (configurable desde Admin), rivales enfrentados y títulos oficiales. Independiente del rating de cada categoría.';
+    if(sub)sub.textContent=`Ranking jerárquico oficial (${currentRankScope==='global'?'RACECORE Global':orgName}): pondera cada resultado según el nivel competitivo de su categoría, profundidad de parrilla y calidad de rivales.`;
+    if(hint)hint.innerHTML='<b>Rating General Global 0–99:</b> mide la jerarquía competitiva ponderando el nivel de cada categoría, disciplina, rivales enfrentados y títulos oficiales. Conserva íntegras las fórmulas históricas de MiniZRD.';
   }else if(currentRankTab==='teams'){
-    if(sub)sub.textContent='Rendimiento histórico de equipos basado en resultados deportivos y eficiencia, no en cantidad de participaciones.';
-    if(hint)hint.innerHTML='<b>Rating de equipos:</b> prioriza títulos, victorias, podios, poles y puntos oficiales.';
+    if(sub)sub.textContent='Rendimiento histórico de escuderías basado en resultados deportivos y eficiencia, no en cantidad de participaciones.';
+    if(hint)hint.innerHTML='<b>Rating de escuderías:</b> prioriza títulos, victorias, podios, poles y puntos oficiales.';
   }else{
     const catObj=categoryObject(currentRankTab);
     const catW=CategoriesLib.getCategoryCompetitiveWeight(db,catObj.id);
@@ -2042,19 +2186,51 @@ if(typeof document!=='undefined'){
 
 function avatar(d,cls='avatar'){return d?.photo?`<img class="${cls}" src="${esc(d.photo)}" decoding="async" loading="lazy" onerror="this.outerHTML='<div class=&quot;${cls} avatarFallback&quot;>${esc(initials(d.name))}</div>'">`:`<div class="${cls} avatarFallback">${esc(initials(d?.name))}</div>`}
 function renderNav(){document.getElementById('nav').innerHTML=navItems.filter(x=>isAdmin||x[0]!=='admin').map(x=>`<button data-id="${x[0]}" onclick="show('${x[0]}')">${x[1]}</button>`).join('') + (isAdmin ? `<button onclick="doLogout()">Cerrar sesión</button>` : `<button onclick="loginForm()">🔒</button>`);}
+function renderTopOrgBar(){
+  const sel=document.getElementById('publicOrg');
+  const orgs=Array.isArray(db.organizations)&&db.organizations.length?db.organizations:[OrgLib?.DEFAULT_MINIZRD_ORG].filter(Boolean);
+  const curId=currentOrgId();
+  if(sel){
+    sel.innerHTML=orgs.filter(o=>!o.archived||o.id===curId).map(o=>`<option value="${esc(o.id)}" ${o.id===curId?'selected':''}>${esc(o.name)}${o.country?' · '+esc(o.country):''}</option>`).join('')+
+      `<option value="ALL" ${curId==='ALL'?'selected':''}>🌐 Todas las organizaciones (RACECORE)</option>`;
+    sel.value=curId;
+  }
+  const badge=document.getElementById('orgActiveBadge');
+  if(badge){
+    const org=activeOrganization();
+    if(curId==='ALL'||!org){
+      badge.innerHTML=`<span class="orgBadgeChip all">🌐 <b>RACECORE Global</b> · ${orgs.length} organización${orgs.length===1?'':'es'}</span>`;
+    }else{
+      const logoImg=org.logo?`<img src="${esc(org.logo)}" class="orgBadgeLogo" alt="${esc(org.name)}" onerror="this.style.display='none'">`:'';
+      const discText=(org.disciplines||['miniz']).map(did=>getDisciplineInfo(did).acronym).join(' · ');
+      badge.innerHTML=`<span class="orgBadgeChip">${logoImg}<b>${esc(org.name)}</b><span class="orgBadgeMeta">${esc(discText)}</span></span>`;
+    }
+  }
+  const footerOrg=document.getElementById('footerActiveOrg');
+  if(footerOrg){
+    const org=activeOrganization();
+    footerOrg.innerHTML=org
+      ? `${org.logo?`<img src="${esc(org.logo)}" class="footerOrgLogo" alt="${esc(org.name)}" onerror="this.style.display='none'">`:''}<span>Organización activa: <b>${esc(org.name)}</b>${org.country?' · '+esc(org.country):''}</span>`
+      : `<span>Vista global multi-organización · <b>${orgs.length} organizaciones</b></span>`;
+  }
+}
+
 function render(){
   renderNav();
+  renderTopOrgBar();
   let a=active();
   renderDynamicCategoryControls(a);
   let rSeasonEl=document.getElementById('raceSeason');
   if(rSeasonEl){
-    const raceSeasonChoices=db.seasons.filter(x=>!x.archived||x.id===db.activeSeason);
-    const raceSeasonPool=raceSeasonChoices.length?raceSeasonChoices:db.seasons;
+    const orgSeasons=getOrgSeasons(true);
+    const raceSeasonChoices=orgSeasons.filter(x=>!x.archived||x.id===db.activeSeason);
+    const raceSeasonPool=raceSeasonChoices.length?raceSeasonChoices:orgSeasons;
     rSeasonEl.innerHTML=raceSeasonPool.map(x=>`<option value="${x.id}" ${x.id===db.activeSeason?'selected':''}>${esc(x.name)}${x.year?' · '+esc(x.year):''} [${esc(getSeasonCategoryLabelText(x))}]${x.archived?' (Archivado)':''}</option>`).join('');
     rSeasonEl.onchange=syncRaceSeasonDrivers;
   }
   let rTrackEl=document.getElementById('raceTrack');
-  if(rTrackEl)rTrackEl.innerHTML='<option value="">Seleccionar pista obligatoria</option>'+db.tracks.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  const orgTracks=OrgLib?OrgLib.getOrganizationTracks(db,currentOrgId()):(db.tracks||[]);
+  if(rTrackEl)rTrackEl.innerHTML='<option value="">Seleccionar pista obligatoria</option>'+orgTracks.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
   let pubSeasonEl=document.getElementById('publicSeason');
   if(pubSeasonEl){
     const visibleSeasons=getVisibleSeasons();
@@ -2069,7 +2245,10 @@ function render(){
 
   if(a){
     const seasonRacesCount=db.races.filter(r=>r.seasonId===a.id).length;
-    document.getElementById('seasonHint').innerHTML=`${esc(a.year||'')} · ${seasonRacesCount}/${a.rounds||'?'} rondas · ${getSeasonCategoryBadgesHtml(a)}${isSeasonComplete(a.id)?' · CAMPEONATO TERMINADO':''}${a.archived?' · <span class="seasonArchivedInlineBadge">📦 ARCHIVADO</span>':''}`;
+    const discBadge=a.disciplineId?` · ${getDisciplineBadge(a.disciplineId)}`:'';
+    const formatBadge=a.raceFormat==='endurance'?' · <span class="pill" style="font-size:10px">⏱️ RESISTENCIA</span>':'';
+    const dropBadge=Number(a.dropWorstRounds)>0?` · <span class="pill" style="font-size:10px">📉 Descarta ${Number(a.dropWorstRounds)}</span>`:'';
+    document.getElementById('seasonHint').innerHTML=`${esc(a.year||'')} · ${seasonRacesCount}/${a.rounds||'?'} rondas · ${getSeasonCategoryBadgesHtml(a)}${discBadge}${formatBadge}${dropBadge}${isSeasonComplete(a.id)?' · CAMPEONATO TERMINADO':''}${a.archived?' · <span class="seasonArchivedInlineBadge">📦 ARCHIVADO</span>':''}`;
     if(isSectionVisible('inicio')){
       document.getElementById('homeSeason').innerHTML=`${esc(a.name)} ${getSeasonCategoryBadgesHtml(a)}`;
       document.getElementById('homeDesc').textContent=a.desc||'Campeonato y estadísticas Mini-Z.';
@@ -2123,15 +2302,15 @@ function render(){
 
   if(isSectionVisible('pistas')){
     const allCats=getAllCategoryObjects(true);
-    document.getElementById('tracksPublic').innerHTML=db.tracks.map(t=>{
+    document.getElementById('tracksPublic').innerHTML=orgTracks.map(t=>{
       let st=getTrackStats(t.id);
       let recBadges=allCats.map(c=>{
         const rec=CategoriesLib.getTrackRecord(t,c.id);
         if(!rec?.time)return '';
         return `<span class="catBadge ${esc(c.className||'')} dynamicCatBadge" style="${CategoriesLib.buildCategoryStyleVars(c)}">${esc(c.acronym)}: ${esc(rec.time)}</span>`;
       }).filter(Boolean).join('');
-      return `<div class="card" data-track-id="${esc(t.id)}" onclick="showTrackProfile('${t.id}')" style="cursor:pointer;transition:.18s ease" title="Haz clic para ver el perfil completo de ${esc(t.name)}">${t.image?`<img src="${esc(t.image)}" style="width:100%;height:150px;object-fit:cover;border-radius:12px;margin-bottom:11px" onerror="this.style.display='none'">`:`<div style="width:100%;height:150px;background:#151c27;border-radius:12px;margin-bottom:11px;display:flex;align-items:center;justify-content:center;font-size:36px">🏁</div>`}<div style="display:flex;justify-content:space-between;align-items:start"><h2 style="margin:0 0 4px">${esc(t.name)}</h2><span class="pill" style="font-size:11px">🏁 ${st.racesCount} carrera${st.racesCount===1?'':'s'}</span></div><p class="muted" style="margin:2px 0 8px">${esc(t.country||'')}${t.length?' · '+esc(t.length):''}</p><div class="small" style="margin-top:6px;color:var(--text)"><b>🏆 Más victorias:</b> <span class="muted">${esc(st.topWinnersText)}</span></div><div class="raceMeta" style="margin-top:8px">${recBadges}</div><div style="margin-top:10px;text-align:right"><span class="btn secondary" style="padding:4px 10px;font-size:12px">Ver perfil ›</span></div></div>`;
-    }).join('')||'<div class="empty">No hay pistas registradas.</div>';
+      return `<div class="card trackPublicCard" data-track-id="${esc(t.id)}" onclick="showTrackProfile('${t.id}')" style="cursor:pointer;transition:.18s ease" title="Haz clic para ver el perfil completo de ${esc(t.name)}">${t.image?`<img src="${esc(t.image)}" class="trackCardPhoto" onerror="this.style.display='none'">`:`<div class="trackCardPhotoFallback">🏁</div>`}<div style="display:flex;justify-content:space-between;align-items:start;gap:8px"><h2 style="margin:0 0 4px">${esc(t.name)}</h2><span class="pill" style="font-size:11px">🏁 ${st.racesCount} carrera${st.racesCount===1?'':'s'}</span></div><p class="muted" style="margin:2px 0 8px">${esc(t.country||'')}${t.length?' · '+esc(t.length):''}${t.disciplineId?' · '+getDisciplineBadge(t.disciplineId):''}</p><div class="small" style="margin-top:6px;color:var(--text)"><b>🏆 Más victorias:</b> <span class="muted">${esc(st.topWinnersText)}</span></div><div class="raceMeta" style="margin-top:8px">${recBadges}</div><div style="margin-top:10px;text-align:right"><span class="btn secondary" style="padding:5px 12px;font-size:12px">Ver perfil ›</span></div></div>`;
+    }).join('')||'<div class="empty">No hay pistas registradas en esta organización.</div>';
   }
 
   renderDrivers();
@@ -2783,7 +2962,7 @@ function showChampionshipProbabilityExplanation(seasonId,tabType,entrantId,class
     <h2 style="margin-bottom:4px">Probabilidad de Campeón: ${headline}</h2>
     <p class="muted" style="margin-top:0">${esc(entrant.name)} · ${esc(season.name)}</p>
     ${mathMessage}${factorRows}
-    <p class="probabilityDisclaimer">Esta es una estimación calculada automáticamente con los datos disponibles en MINIZRD. Puede cambiar después de cada carrera.</p>`,'probabilityModal');
+    <p class="probabilityDisclaimer">Esta es una estimación calculada automáticamente con los datos oficiales registrados en RACECORE. Puede cambiar después de cada carrera.</p>`,'probabilityModal');
 }
 
 function generateStandingsHtml(seasonId, tabType, includeProbability=false, explicitClassFilter=null){
@@ -2993,7 +3172,8 @@ function renderDrivers(){
   const genRankMap=new Map(genRanking.map((x,i)=>[x.id,i+1]));
   const catRanking=activeFilter!=='ALL'?historicalRanking(activeFilter):[];
   const catRankMap=new Map(catRanking.map((x,i)=>[x.id,i+1]));
-  let list=db.drivers.filter(d => (d.name + ' ' + (d.team || '')).toLowerCase().includes(q)&&(activeFilter==='ALL'||getDriverProfileCategory(d.id)===activeFilter||isDriverParticipatingInCategory(d.id,activeFilter)));
+  const orgDriversPool=OrgLib?OrgLib.getOrganizationDrivers(db,currentOrgId()):db.drivers;
+  let list=orgDriversPool.filter(d => (d.name + ' ' + (d.team || '')).toLowerCase().includes(q)&&(activeFilter==='ALL'||getDriverProfileCategory(d.id)===activeFilter||isDriverParticipatingInCategory(d.id,activeFilter)));
   if(activeFilter!=='ALL'){
     list=list.slice().sort((a,b)=>(catRankMap.get(a.id)||9999)-(catRankMap.get(b.id)||9999)||(genRankMap.get(a.id)||9999)-(genRankMap.get(b.id)||9999));
   }
@@ -3054,7 +3234,8 @@ function renderTeams(){
   let q = (document.getElementById('teamSearch')?.value || '').trim().toLowerCase();
   let el = document.getElementById('teamsList');
   if(!el) return;
-  let list = (db.teams || []).filter(t => !isNoTeamName(t.name));
+  const orgTeamsPool=OrgLib?OrgLib.getOrganizationTeams(db,currentOrgId()):(db.teams||[]);
+  let list = orgTeamsPool.filter(t => !isNoTeamName(t.name));
   if(teamsCategoryFilter && teamsCategoryFilter !== 'ALL'){
     list = list.filter(t => teamMatchesCategory(t, teamsCategoryFilter));
   }
@@ -3669,14 +3850,81 @@ function renderTeammateRivalryHtml(teamId, pAId, pBId, catFilter){
 
 function renderRanking(){
   if(!isSectionVisible('ranking'))return;
+  renderRankScopeBar();
   const el=document.getElementById('rankingList');
   if(!el)return;
   if(currentRankTab==='teams'){
     let teams=teamHallRanking();
-    el.innerHTML=teams.length?teams.map((t,i)=>`<div class="hallCard teamHallCard" onclick="showTeamProfile('${t.id}')"><b>#${i+1}</b>${t.logo?`<img src="${esc(t.logo)}" class="avatar">`:`<div class="avatar avatarFallback">${esc(initials(t.name))}</div>`}<div><h3>${esc(t.name)}</h3><span>${t._t.titles} títulos · ${t._t.wins} victorias · ${t._t.podiums} podios · ${t._t.points} puntos</span></div><strong>${t._rating}/99</strong></div>`).join(''):'<div class="empty">No hay equipos con resultados oficiales.</div>';
+    if(currentRankScope==='org'&&OrgLib&&currentOrgId()!=='ALL'){
+      const orgTeamIds=new Set(OrgLib.getOrganizationTeams(db,currentOrgId()).map(t=>t.id));
+      teams=teams.filter(t=>orgTeamIds.has(t.id));
+    }
+    el.innerHTML=teams.length?`<div style="display:grid;gap:10px">${teams.map((t,i)=>{
+      const topCls=i===0?'top1':(i===1?'top2':(i===2?'top3':''));
+      return `<div class="hallCard teamHallCard ${topCls}" onclick="showTeamProfile('${t.id}')"><div class="hallPosBadge ${topCls}">#${i+1}</div>${t.logo?`<img src="${esc(t.logo)}" class="avatar">`:`<div class="avatar avatarFallback">${esc(initials(t.name))}</div>`}<div><h3>${esc(t.name)}</h3><span>${t._t.titles} títulos · ${t._t.wins} victorias · ${t._t.podiums} podios · ${t._t.points} puntos</span></div><div class="hallRatingBox"><div class="hallRating">${t._rating}<span class="subtle">/99</span></div><div class="subtle">TEAM RATING</div></div></div>`;
+    }).join('')}</div>`:'<div class="empty">No hay equipos con resultados oficiales en esta selección.</div>';
     return;
   }
+
+  // Scope: Competitive Class across multiclass championships (GTS / MASTER / PRO/AM / custom)
+  if(currentRankScope==='class'){
+    const targetCls=String(currentRankClass||'GTS');
+    const mcSeasons=db.seasons.filter(s=>isMulticlassSeason(s)&&getSeasonClasses(s).includes(targetCls));
+    const statsByDriver=new Map();
+    mcSeasons.forEach(s=>{
+      const cst=classStandings(s.id,targetCls);
+      const champ=classChampionOf(s.id,targetCls);
+      cst.forEach(entry=>{
+        if(!entry._s.starts)return;
+        if(!statsByDriver.has(entry.id)){
+          statsByDriver.set(entry.id,{driver:driver(entry.id),points:0,starts:0,wins:0,podiums:0,poles:0,titles:0});
+        }
+        const agg=statsByDriver.get(entry.id);
+        agg.points+=entry._s.points||0;
+        agg.starts+=entry._s.starts||0;
+        agg.wins+=entry._s.wins||0;
+        agg.podiums+=entry._s.podiums||0;
+        agg.poles+=entry._s.poles||0;
+        if(champ&&champ.id===entry.id)agg.titles++;
+      });
+    });
+    const list=Array.from(statsByDriver.values())
+      .filter(x=>x.driver)
+      .sort((a,b)=>b.titles-a.titles||b.points-a.points||b.wins-a.wins||b.podiums-a.podiums||a.driver.name.localeCompare(b.driver.name));
+    el.innerHTML=list.length?`<div style="display:grid;gap:10px">${list.map((item,i)=>{
+      const d=item.driver;
+      const topCls=i===0?'top1':(i===1?'top2':(i===2?'top3':''));
+      const genRt=ratingFor(d,'general');
+      return `<div class="hallCard ${topCls}" onclick="profile('${d.id}')" style="cursor:pointer;display:grid;grid-template-columns:72px minmax(0,1fr) auto;align-items:center;gap:16px;padding:16px 18px">
+        <div class="hallPosBadge ${topCls}">#${i+1}</div>
+        <div class="hallTop">${avatar(d)}<div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:18px">${esc(d.name)}</b><span class="pill" style="font-weight:900">🎯 Clase ${esc(targetCls)}</span></div><div class="muted small">${esc(d.team||'')}${d.country?' · '+esc(d.country):''}</div><div class="hallMeta"><span class="pill">${item.titles} título${item.titles===1?'':'s'} clase</span><span class="pill">${item.wins} victoria${item.wins===1?'':'s'}</span><span class="pill">${item.podiums} podio${item.podiums===1?'':'s'}</span><span class="pill">${item.starts} salida${item.starts===1?'':'s'}</span><span class="pill"><b>${item.points} pts clase</b></span></div></div></div>
+        <div class="hallRatingBox"><div class="hallRating">${genRt}<span class="subtle">/99</span></div><div class="subtle">OVR GENERAL</div></div>
+      </div>`;
+    }).join('')}</div>`:`<div class="empty">Todavía no hay resultados registrados en la clase competitiva <b>${esc(targetCls)}</b>.</div>`;
+    return;
+  }
+
   let r=historicalRanking(currentRankTab);
+  if(currentRankScope==='org'&&OrgLib&&currentOrgId()!=='ALL'){
+    const orgDriverIds=new Set(OrgLib.getOrganizationDrivers(db,currentOrgId()).map(d=>d.id));
+    r=r.filter(d=>orgDriverIds.has(d.id));
+  }else if(currentRankScope==='discipline'&&OrgLib){
+    const discId=currentRankDiscipline||'miniz';
+    const discDriverIds=new Set();
+    db.seasons.filter(s=>(s.disciplineId||'miniz')===discId).forEach(s=>{
+      (s.driverIds||[]).forEach(did=>discDriverIds.add(did));
+    });
+    db.races.forEach(rc=>{
+      const s=db.seasons.find(ss=>ss.id===rc.seasonId);
+      if(s&&(s.disciplineId||'miniz')===discId){
+        (rc.results||rc.grid||[]).forEach(x=>{const did=typeof x==='string'?x:x?.driverId;if(did)discDriverIds.add(did);});
+      }
+    });
+    if(discId==='miniz'){
+      db.drivers.filter(d=>Number(d.career?.starts||0)>0).forEach(d=>discDriverIds.add(d.id));
+    }
+    r=r.filter(d=>discDriverIds.has(d.id));
+  }
   let displayList=r;
   el.innerHTML=displayList.length?`
   <div style="display:grid;gap:10px">
@@ -3686,16 +3934,17 @@ function renderRanking(){
     let bd=ratingBreakdownFor(d,currentRankTab);
     let bonusVal=Math.round((bd.championBonus||0)*10)/10;
     let bonusTxt=bonusVal>0?` · +${bonusVal} 🏆`:'';
+    let topCls=i===0?'top1':(i===1?'top2':(i===2?'top3':''));
     let titleAttr=currentRankTab==='general'
-      ?`Jerarquía Global MINIZ RD: Base ${Math.round(bd.baseScore||0)}${bonusVal>0?` + ${bonusVal} por títulos ponderados`:''}`
+      ?`Jerarquía Global RACECORE: Base ${Math.round(bd.baseScore||0)}${bonusVal>0?` + ${bonusVal} por títulos ponderados`:''}`
       :`Rating Oficial ${categoryLabel(currentRankTab)}: Base ${Math.round(bd.baseScore||0)}${bonusVal>0?` + ${bonusVal} por títulos`:''} (${bd.starts||d._t.starts||0} salidas)`;
-    return `<div class="hallCard" onclick="profile('${d.id}')" style="cursor:pointer;display:grid;grid-template-columns:72px minmax(0,1fr) auto;align-items:center;gap:16px;padding:16px 18px">
-      <div style="font-size:28px;font-weight:1000;text-align:center;color:${i===0?'#ffd778':i===1?'#d6dde6':i===2?'#d89b68':'#8f9aaa'}">#${i+1}</div>
+    return `<div class="hallCard ${topCls}" onclick="profile('${d.id}')" style="cursor:pointer;display:grid;grid-template-columns:72px minmax(0,1fr) auto;align-items:center;gap:16px;padding:16px 18px">
+      <div class="hallPosBadge ${topCls}">#${i+1}</div>
       <div class="hallTop">${avatar(d)}<div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:18px">${esc(d.name)}</b>${catBadges}</div><div class="muted small">${d.nickname?'@'+esc(d.nickname)+' · ':''}${esc(d.team||'')}${d.country?' · '+esc(d.country):''}</div><div class="hallMeta"><span class="pill">${d._t.titles} título${d._t.titles===1?'':'s'}</span><span class="pill">${d._t.wins} victoria${d._t.wins===1?'':'s'}</span><span class="pill">${d._t.podiums} podio${d._t.podiums===1?'':'s'}</span><span class="pill">${d._t.starts} salida${d._t.starts===1?'':'s'}</span></div></div></div>
-      <div class="hallRatingBox" title="${esc(titleAttr)}"><div class="hallRating">${d._rating}<span class="subtle">/99</span></div><div class="subtle">${currentRankTab==='general'?'OVR GENERAL':esc(categoryLabel(currentRankTab))+' RATING'}</div>${bonusVal>0?`<div class="subtle" style="font-size:10px;color:#ffd778">Base ${Math.round(bd.baseScore||0)}${bonusTxt}</div>`:''}</div>
+      <div class="hallRatingBox" title="${esc(titleAttr)}"><div class="hallRating">${d._rating}<span class="subtle">/99</span></div><div class="subtle">${currentRankTab==='general'?'OVR GENERAL':esc(categoryLabel(currentRankTab))+' RATING'}</div>${bonusVal>0?`<div class="subtle" style="font-size:10px;color:#B66A13">Base ${Math.round(bd.baseScore||0)}${bonusTxt}</div>`:''}</div>
     </div>`;
   }).join('')}
-  </div>`:`<div class="empty">No hay pilotos registrados con participación en ${currentRankTab==='general'?'el sistema':'la categoría '+esc(categoryLabel(currentRankTab))}.</div>`;
+  </div>`:`<div class="empty">No hay pilotos registrados con participación en esta selección del Hall of Fame.</div>`;
 }
 function renderAdminFinishedSeasons(){
   let el=document.getElementById('adminFinishedSeasons');
@@ -4110,14 +4359,222 @@ async function deleteCategory(id){
   render();
 }
 
+/* Gestión de Organizaciones, Ligas y Disciplinas (RACECORE) */
+function renderAdminOrganizations(){
+  if(!OrgLib)return;
+  const discChecks=document.getElementById('newOrgDisciplinesCheckboxes');
+  const allDiscs=db.disciplines||OrgLib.DEFAULT_DISCIPLINES;
+  if(discChecks){
+    const prev=new Set([...discChecks.querySelectorAll('input:checked')].map(i=>i.value));
+    discChecks.innerHTML=allDiscs.map((d,idx)=>`<label class="newsCatCheckItem" style="--cat-color:${esc(d.color||'#E60012')}"><input type="checkbox" name="newOrgDisciplineCheck" value="${esc(d.id)}" ${(prev.size?prev.has(d.id):idx===0)?'checked':''}> ${esc(d.icon||'🏁')} ${esc(d.name)}</label>`).join('');
+  }
+  const discList=document.getElementById('adminDisciplinesList');
+  if(discList){
+    discList.innerHTML=allDiscs.map(d=>`<span class="disciplineBadge" style="--disc-color:${esc(d.color||'#164FDB')}">${esc(d.icon||'🏁')} ${esc(d.name)} <small>(peso ${d.difficultyWeight})</small></span>`).join('');
+  }
+  const seasonDisc=document.getElementById('seasonDiscipline');
+  if(seasonDisc){
+    const defDisc=activeOrganization()?.defaultDiscipline||'miniz';
+    const curVal=seasonDisc.value||defDisc;
+    seasonDisc.innerHTML=allDiscs.map(d=>`<option value="${esc(d.id)}" ${d.id===curVal?'selected':''}>${esc(d.icon||'🏁')} ${esc(d.name)}</option>`).join('');
+  }
+  const cfgDisc=document.getElementById('cfgDiscipline');
+  if(cfgDisc){
+    const a=active();
+    const curVal=a?.disciplineId||activeOrganization()?.defaultDiscipline||'miniz';
+    cfgDisc.innerHTML=allDiscs.map(d=>`<option value="${esc(d.id)}" ${d.id===curVal?'selected':''}>${esc(d.icon||'🏁')} ${esc(d.name)}</option>`).join('');
+    cfgDisc.value=curVal;
+  }
+  const orgListEl=document.getElementById('adminOrganizationsList');
+  if(!orgListEl)return;
+  const orgs=db.organizations||[];
+  const curId=currentOrgId();
+  orgListEl.innerHTML=orgs.map(o=>{
+    const sCount=OrgLib.getOrganizationSeasons(db,o.id,true).length;
+    const dCount=OrgLib.getOrganizationDrivers(db,o.id).length;
+    const discBadges=(o.disciplines||['miniz']).map(did=>getDisciplineBadge(did)).join(' ');
+    const isAct=o.id===curId;
+    const logoHtml=o.logo
+      ? `<img src="${esc(o.logo)}" class="orgAdminLogo" alt="${esc(o.name)}" onerror="this.outerHTML='<div class=&quot;orgAdminLogo fallback&quot;>${esc(initials(o.name))}</div>'">`
+      : `<div class="orgAdminLogo fallback">${esc(initials(o.name))}</div>`;
+    return `<div class="adminOrgCard ${isAct?'is-active':''}">
+      <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:220px">
+        ${logoHtml}
+        <div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <b style="font-size:15px">${esc(o.name)}</b>
+            <span class="pill" style="font-size:10px;font-weight:800">${esc(o.acronym)}</span>
+            ${o.builtin?'<span class="statusBadge activa">OFICIAL BASE</span>':''}
+            ${isAct?'<span class="statusBadge enCurso">ACTIVA</span>':''}
+          </div>
+          <div class="muted small" style="margin-top:2px">${esc(o.country||'País no especificado')} · ${sCount} campeonato${sCount===1?'':'s'} · ${dCount} piloto${dCount===1?'':'s'}</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px">${discBadges}</div>
+        </div>
+      </div>
+      <div class="toolbar" style="margin:0">
+        <button type="button" class="btn green" style="padding:6px 11px;font-size:12px" onclick="setOrganization('${esc(o.id)}')">Usar</button>
+        <button type="button" class="btn secondary" style="padding:6px 11px;font-size:12px" onclick="editOrganizationModal('${esc(o.id)}')">Editar</button>
+        ${!o.builtin?`<button type="button" class="btn danger" style="padding:6px 11px;font-size:12px" onclick="deleteOrganization('${esc(o.id)}')">Eliminar</button>`:''}
+      </div>
+    </div>`;
+  }).join('')||'<div class="empty">No hay organizaciones registradas.</div>';
+}
+
+async function addOrganization(){
+  if(!isAdmin||!OrgLib)return alert('Debes iniciar sesión como administrador.');
+  const name=document.getElementById('newOrgName')?.value.trim()||'';
+  const acronym=document.getElementById('newOrgAcronym')?.value.trim()||'';
+  const country=document.getElementById('newOrgCountry')?.value.trim()||'';
+  const description=document.getElementById('newOrgDesc')?.value.trim()||'';
+  const admins=document.getElementById('newOrgAdmins')?.value.trim()||'';
+  const disciplines=[...document.querySelectorAll('input[name="newOrgDisciplineCheck"]:checked')].map(el=>el.value);
+  const logoFile=document.getElementById('newOrgLogoFile')?.files?.[0];
+  const logo=logoFile?await fileToDataURL(logoFile):'';
+  const rawClasses=(document.getElementById('newOrgClasses')?.value||'').split(',').map(s=>s.trim()).filter(Boolean);
+  const palette=['#E60012','#a855f7','#164FDB','#0EA5E9','#10B981','#F59E0B'];
+  const defaultClasses=rawClasses.length>=2?rawClasses.map((nm,i)=>({
+    id:MulticlassLib?MulticlassLib.normalizeClassId(nm):nm.toUpperCase(),
+    name:nm,
+    acronym:nm.toUpperCase().slice(0,16),
+    color:palette[i%palette.length],
+    order:i
+  })):undefined;
+  const validation=OrgLib.validateOrganizationInput(db,{name,acronym,country,description,logo,disciplines,admins,defaultClasses});
+  if(!validation.ok)return alert(validation.error);
+  const prevOrgs=JSON.parse(JSON.stringify(db.organizations||[]));
+  if(!Array.isArray(db.organizations))db.organizations=[];
+  db.organizations.push(validation.data);
+  const saved=await save();
+  if(!saved){
+    db.organizations=prevOrgs;
+    cacheCurrentDb('rollback-org');
+    render();
+    return;
+  }
+  ['newOrgName','newOrgAcronym','newOrgCountry','newOrgDesc','newOrgAdmins','newOrgClasses','newOrgLogoFile'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  render();
+  alert(`Organización "${validation.data.name}" creada y registrada en RACECORE.`);
+}
+
+function editOrganizationModal(id){
+  if(!OrgLib)return;
+  const org=(db.organizations||[]).find(o=>o.id===id);
+  if(!org)return;
+  const allDiscs=db.disciplines||OrgLib.DEFAULT_DISCIPLINES;
+  const selDiscs=new Set(org.disciplines||['miniz']);
+  openModal(`
+    <button class="close" onclick="closeModal()">×</button>
+    <div class="eyebrow">RACECORE · Organización</div>
+    <h2 style="margin-top:4px">Editar ${esc(org.name)}</h2>
+    <div class="formrow" style="margin-top:12px">
+      <input id="editOrgName" value="${esc(org.name)}" placeholder="Nombre oficial" style="flex:2">
+      <input id="editOrgAcronym" value="${esc(org.acronym)}" maxlength="16" placeholder="Siglas" style="flex:1">
+      <input id="editOrgCountry" value="${esc(org.country||'')}" placeholder="País" style="flex:1">
+    </div>
+    <div style="margin-top:10px">
+      <label class="small muted">Descripción</label>
+      <textarea id="editOrgDesc" style="min-height:70px">${esc(org.description||'')}</textarea>
+    </div>
+    <div style="margin-top:10px">
+      <label class="small muted">Administradores (correos separados por coma)</label>
+      <input id="editOrgAdmins" value="${esc((org.admins||[]).join(', '))}" placeholder="admin@liga.com, director@liga.com">
+    </div>
+    <div style="margin-top:10px">
+      <div class="small muted" style="font-weight:800;margin-bottom:6px">Disciplinas deportivas habilitadas:</div>
+      <div class="newsCatCheckGrid">${allDiscs.map(d=>`<label class="newsCatCheckItem" style="--cat-color:${esc(d.color||'#E60012')}"><input type="checkbox" name="editOrgDiscCheck" value="${esc(d.id)}" ${selDiscs.has(d.id)?'checked':''}> ${esc(d.icon||'🏁')} ${esc(d.name)}</label>`).join('')}</div>
+    </div>
+    <div style="margin-top:10px">
+      <label class="filePicker">📷 Cambiar logotipo oficial<input id="editOrgLogoFile" type="file" accept="image/*"></label>
+    </div>
+    <div class="toolbar" style="margin-top:16px;justify-content:flex-end">
+      <button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button>
+      <button type="button" class="btn" onclick="updateOrganizationFromForm('${esc(org.id)}')">💾 Guardar organización</button>
+    </div>
+  `);
+}
+
+async function updateOrganizationFromForm(id){
+  if(!isAdmin||!OrgLib)return alert('Debes iniciar sesión como administrador.');
+  const org=(db.organizations||[]).find(o=>o.id===id);
+  if(!org)return;
+  const name=document.getElementById('editOrgName')?.value.trim()||'';
+  const acronym=document.getElementById('editOrgAcronym')?.value.trim()||'';
+  const country=document.getElementById('editOrgCountry')?.value.trim()||'';
+  const description=document.getElementById('editOrgDesc')?.value.trim()||'';
+  const admins=document.getElementById('editOrgAdmins')?.value.trim()||'';
+  const disciplines=[...document.querySelectorAll('input[name="editOrgDiscCheck"]:checked')].map(el=>el.value);
+  const logoFile=document.getElementById('editOrgLogoFile')?.files?.[0];
+  const logo=logoFile?await fileToDataURL(logoFile):(org.logo||'');
+  const validation=OrgLib.validateOrganizationInput(db,{name,acronym,country,description,logo,disciplines,admins,defaultClasses:org.defaultClasses,difficultyMultiplier:org.difficultyMultiplier},id);
+  if(!validation.ok)return alert(validation.error);
+  const prev=JSON.parse(JSON.stringify(org));
+  Object.assign(org,validation.data);
+  const saved=await save();
+  if(!saved){
+    Object.assign(org,prev);
+    cacheCurrentDb('rollback-org');
+    render();
+    return;
+  }
+  closeModal();
+  render();
+  alert(`Organización "${org.name}" actualizada correctamente.`);
+}
+
+async function deleteOrganization(id){
+  if(!isAdmin||!OrgLib)return alert('Debes iniciar sesión como administrador.');
+  if(id===OrgLib.DEFAULT_ORG_ID)return alert('MiniZRD es la organización histórica base y no puede eliminarse.');
+  const org=(db.organizations||[]).find(o=>o.id===id);
+  if(!org)return;
+  const sCount=OrgLib.getOrganizationSeasons(db,id,true).length;
+  if(sCount>0)return alert(`No se puede eliminar "${org.name}" porque tiene ${sCount} campeonato(s) asociado(s).`);
+  const confirmed=await confirmAdminPassword('Eliminar organización',`¿Deseas eliminar la organización <b>"${esc(org.name)}"</b> de RACECORE?`);
+  if(!confirmed)return;
+  const prevOrgs=JSON.parse(JSON.stringify(db.organizations||[]));
+  db.organizations=db.organizations.filter(o=>o.id!==id);
+  if(currentOrgId()===id){selectedPublicOrgId=OrgLib.DEFAULT_ORG_ID;db.activeOrganization=OrgLib.DEFAULT_ORG_ID;}
+  const saved=await save({allowedDeletions:[`organizations/${id}`]});
+  if(!saved){
+    db.organizations=prevOrgs;
+    cacheCurrentDb('rollback-org');
+    render();
+    return;
+  }
+  render();
+}
+
+async function addDiscipline(){
+  if(!isAdmin||!OrgLib)return alert('Debes iniciar sesión como administrador.');
+  const name=document.getElementById('newDiscName')?.value.trim()||'';
+  const acronym=document.getElementById('newDiscAcronym')?.value.trim()||'';
+  const icon=document.getElementById('newDiscIcon')?.value.trim()||'🏁';
+  const color=document.getElementById('newDiscColor')?.value||'#E60012';
+  const difficultyWeight=document.getElementById('newDiscWeight')?.value||80;
+  const validation=OrgLib.validateDisciplineInput(db,{name,acronym,icon,color,difficultyWeight});
+  if(!validation.ok)return alert(validation.error);
+  const prev=JSON.parse(JSON.stringify(db.disciplines||[]));
+  db.disciplines.push(validation.data);
+  const saved=await save();
+  if(!saved){
+    db.disciplines=prev;
+    cacheCurrentDb('rollback-disc');
+    render();
+    return;
+  }
+  ['newDiscName','newDiscAcronym','newDiscIcon'].forEach(fid=>{const el=document.getElementById(fid);if(el)el.value='';});
+  render();
+  alert(`Disciplina "${validation.data.name}" agregada a RACECORE.`);
+}
+
 function renderAdmin(a){
   if(!isSectionVisible('admin')){renderV04(a);return}
   if(isAdmin){document.getElementById('adminControls').classList.remove('hidden');document.getElementById('logoutBtn').classList.remove('hidden');document.getElementById('adminLogin').classList.add('hidden');}
   else{document.getElementById('adminControls').classList.add('hidden');document.getElementById('logoutBtn').classList.add('hidden');document.getElementById('adminLogin').classList.remove('hidden');}
+  renderAdminOrganizations();
   renderAdminCategories();
   if(typeof renderAdminNews==='function')renderAdminNews();
   
-  let activeSeasons=db.seasons.filter(s=>!isSeasonComplete(s.id)&&!s.archived);
+  let activeSeasons=getOrgSeasons(false).filter(s=>!isSeasonComplete(s.id));
   let stHtml='';
   if(activeSeasons.length){
     stHtml=`<div class="adminChampTableWrap"><table class="adminChampTable"><thead><tr><th>Campeonato Activo</th><th>Estado</th><th>Pilotos</th><th style="text-align:right">Acciones</th></tr></thead><tbody>`+
@@ -4205,6 +4662,9 @@ function renderAdmin(a){
   document.getElementById('cfgRounds').value=a?.rounds||1;
   if(document.getElementById('cfgCategory'))document.getElementById('cfgCategory').value=a?.category?normalizeCategory(a.category):(CATEGORY_KEYS[0]||'GT');
   if(document.getElementById('cfgChampType'))document.getElementById('cfgChampType').value=a?.champType||'both';
+  if(document.getElementById('cfgRaceFormat'))document.getElementById('cfgRaceFormat').value=a?.raceFormat||'sprint';
+  if(document.getElementById('cfgDropWorst'))document.getElementById('cfgDropWorst').value=Number(a?.dropWorstRounds||0);
+  if(document.getElementById('cfgTieBreaker'))document.getElementById('cfgTieBreaker').value=a?.tieBreaker||'wins_podiums_best';
   document.getElementById('cfgDesc').value=a?.desc||'';
   syncCfgMulticlassForm(a);
   document.getElementById('pointsInput').value=db.points.join(',');
@@ -4223,11 +4683,13 @@ function getMulticlassFormIds(prefix){
 }
 
 function buildDefaultLevelDrafts(){
-  const presets=MulticlassLib?MulticlassLib.DEFAULT_MULTICLASS_CLASSES:[
+  const org=activeOrganization();
+  const orgPresets=(org&&Array.isArray(org.defaultClasses)&&org.defaultClasses.length>=2)?org.defaultClasses:null;
+  const presets=orgPresets||(MulticlassLib?MulticlassLib.DEFAULT_MULTICLASS_CLASSES:[
     {id:'GTS',name:'GTS',acronym:'GTS',color:'#f59e0b',order:0},
     {id:'MASTER',name:'MASTER',acronym:'MASTER',color:'#a855f7',order:1},
     {id:'PRO_AM',name:'PRO/AM',acronym:'PRO/AM',color:'#2563eb',order:2}
-  ];
+  ]);
   const defaultPts=(db.points||[25,18,15,12,10,8,6,4,2,1]).join(',');
   return presets.map((p,idx)=>({
     ...p,
@@ -4671,8 +5133,18 @@ async function addSeason(){
   });
   let previousActiveSeason=db.activeSeason;
   let previousCategories=new Map(selectedDrivers.map(did=>[did,[...(driver(did)?.categories||[])]]));
+  const targetOrgId=currentOrgId()==='ALL'?'org_minizrd':currentOrgId();
+  const disciplineId=document.getElementById('seasonDiscipline')?.value||activeOrganization()?.defaultDiscipline||'miniz';
+  const raceFormat=document.getElementById('seasonRaceFormat')?.value||'sprint';
+  const dropWorstRounds=Math.max(0,Number(document.getElementById('seasonDropWorst')?.value||0)||0);
+  const tieBreaker=document.getElementById('seasonTieBreaker')?.value||'wins_podiums_best';
   const newSeasonObj={
     id,
+    organizationId:targetOrgId,
+    disciplineId,
+    raceFormat,
+    dropWorstRounds,
+    tieBreaker,
     name:n,
     year,
     rounds,
@@ -4694,7 +5166,10 @@ async function addSeason(){
   db.seasons.push(newSeasonObj);
   selectedDrivers.forEach(did=>{
     let d=driver(did);
-    if(d)d.categories=[...new Set([...(d.categories||[]),normVehCat])];
+    if(d){
+      d.categories=[...new Set([...(d.categories||[]),normVehCat])];
+      d.organizationIds=[...new Set([...(Array.isArray(d.organizationIds)?d.organizationIds:[]),targetOrgId])];
+    }
   });
   db.activeSeason=id;
   const saved=await save();
@@ -4748,6 +5223,7 @@ async function addTeam(){
 
   let newT={
     id:'team_'+Date.now(),
+    organizationId:currentOrgId()==='ALL'?'org_minizrd':currentOrgId(),
     name,
     country,
     logo,
@@ -5592,6 +6068,18 @@ function saveChamp(){
     }
     a.champType = newChampType;
   }
+  if(document.getElementById('cfgDiscipline')){
+    a.disciplineId=document.getElementById('cfgDiscipline').value||a.disciplineId||'miniz';
+  }
+  if(document.getElementById('cfgRaceFormat')){
+    a.raceFormat=document.getElementById('cfgRaceFormat').value||'sprint';
+  }
+  if(document.getElementById('cfgDropWorst')){
+    a.dropWorstRounds=Math.max(0,Number(document.getElementById('cfgDropWorst').value||0)||0);
+  }
+  if(document.getElementById('cfgTieBreaker')){
+    a.tieBreaker=document.getElementById('cfgTieBreaker').value||'wins_podiums_best';
+  }
   a.desc=cfgDesc.value.trim();
   save();
   alert('Campeonato actualizado');
@@ -5660,6 +6148,7 @@ async function addDriver(){
   let driverId='d'+Date.now();
   let catVal=document.querySelector('input[name="driverCategoryRadio"]:checked')?.value||document.getElementById('newDriverCategory')?.value||document.querySelector('input[name="newDriverCategoryV04"]:checked')?.value||'GT';
   let cat=normalizeCategory(catVal);
+  const targetOrgId=currentOrgId()==='ALL'?'org_minizrd':currentOrgId();
   db.drivers.push({
     id:driverId,
     name:n,
@@ -5672,6 +6161,7 @@ async function addDriver(){
     bio:newBio.value.trim(),
     category:cat,
     categories:[cat],
+    organizationIds:[targetOrgId],
     career:{points:+newPoints.value||0,starts:+newStarts.value||0,wins:+newWins.value||0,podiums:+newPodiums.value||0,poles:+newPoles.value||0,titles:+newTitles.value||0},
     seasonStats:{}
   });
@@ -5732,6 +6222,8 @@ async function updateDriverFromForm(id){
     d.category=selectedCategories[0];
   }
   if(selectedCategories.length)d.categories=selectedCategories;
+  const selectedOrgIds=[...document.querySelectorAll('input[name="editDriverOrgCheck"]:checked')].map(x=>x.value);
+  if(selectedOrgIds.length)d.organizationIds=selectedOrgIds;
   d.career={
     ...d.career,
     points:+mPoints.value||0,
@@ -5781,8 +6273,9 @@ function editDriver(id){
     <textarea id="mBio" placeholder="Biografía">${esc(d.bio||'')}</textarea>
     <div class="formrow" style="margin-top:10px;align-items:center"><label style="font-size:13px;font-weight:800;color:var(--text);width:100%">Categoría del perfil del piloto (Actual):</label><select id="mCategory" style="flex:1;background:#0a0e14;color:#fff;border:1px solid #344052;padding:10px 11px;border-radius:9px;font-weight:700">${editCats.map(cat=>`<option value="${esc(cat.id)}" ${getDriverProfileCategory(d.id)===cat.id?'selected':''}>${cat.icon?cat.icon+' ':''}Categoría ${esc(cat.acronym)}${cat.archived?' (Archivada)':''}</option>`).join('')}</select></div>
     <div class="categoryChecks"><b>Categorías oficiales</b>${editCats.map(cat=>`<label><input type="checkbox" name="editDriverCategoryV04" value="${esc(cat.id)}" ${(cat.id===getDriverProfileCategory(d.id)||(d.categories||[]).includes(cat.id)||partCats.includes(cat.id))?'checked':''}> ${esc(cat.acronym)}</label>`).join('')}</div>
+    ${Array.isArray(db.organizations)&&db.organizations.length?`<div class="categoryChecks" style="margin-top:8px"><b>Organizaciones RACECORE (un mismo perfil en múltiples ligas)</b>${db.organizations.map(org=>`<label><input type="checkbox" name="editDriverOrgCheck" value="${esc(org.id)}" ${(Array.isArray(d.organizationIds)?d.organizationIds:['org_minizrd']).includes(org.id)?'checked':''}> ${esc(org.name)}</label>`).join('')}</div>`:''}
     <h3>Estadísticas históricas anteriores</h3>
-    <div class="hint">Estas casillas sirven para cargar datos que existían antes de registrar las carreras en MiniZRD. Las carreras nuevas se calculan solas.</div>
+    <div class="hint">Estas casillas sirven para cargar datos previos a su registro en RACECORE. Las carreras nuevas se calculan solas.</div>
     <div class="editableGrid">
       <label>Puntos<input id="mPoints" type="number" value="${c.points||0}"></label>
       <label>Salidas<input id="mStarts" type="number" value="${c.starts||0}"></label>
@@ -6046,7 +6539,7 @@ function profile(id){
           </div>
         </div>
         <div class="profileRatingsGrid">
-          <div class="profileRatingCard ovr" title="Rating General Global MINIZ RD: Base ${Math.round(genBreakdown.baseScore||0)}${genBreakdown.championBonus?` + ${Math.round(genBreakdown.championBonus*10)/10} por títulos ponderados`:''}">
+          <div class="profileRatingCard ovr" title="Rating General Global RACECORE: Base ${Math.round(genBreakdown.baseScore||0)}${genBreakdown.championBonus?` + ${Math.round(genBreakdown.championBonus*10)/10} por títulos ponderados`:''}">
             <div class="profileRatingNum" style="color:#ffd778">${ratingGeneral}<span class="subtle" style="font-size:11px">/99</span></div>
             <div class="profileRatingLabel" style="color:#ffd778">RATING GENERAL</div>
             <div class="profileRatingRank">${rk?`Rank #${rk} General`:'Sin ranking global'}</div>
@@ -6069,6 +6562,39 @@ function profile(id){
       </div>
 
       <p class="muted" style="margin:12px 0">${esc(d.bio||'Sin biografía.')}</p>
+
+      <!-- SECCIÓN: TRAYECTORIA RACECORE POR ORGANIZACIÓN Y DISCIPLINA -->
+      ${(()=>{
+        if(!OrgLib)return '';
+        const dOrgs=OrgLib.getDriverOrganizations(db,id);
+        const dDiscs=OrgLib.getDriverDisciplines(db,id);
+        const orgRows=dOrgs.map(org=>{
+          const oSeasons=OrgLib.getOrganizationSeasons(db,org.id,true);
+          let pts=0,starts=0,wins=0,podiums=0;
+          oSeasons.forEach(s=>{
+            const st=seasonStatsFor(d,s.id);
+            pts+=st.points;starts+=st.starts;wins+=st.wins;podiums+=st.podiums;
+          });
+          if(org.id===OrgLib.DEFAULT_ORG_ID&&d.career){
+            pts+=Number(d.career.points||0);starts+=Number(d.career.starts||0);wins+=Number(d.career.wins||0);podiums+=Number(d.career.podiums||0);
+          }
+          return `<div class="driverOrgCareerRow">
+            <div style="display:flex;align-items:center;gap:8px">
+              ${org.logo?`<img src="${esc(org.logo)}" class="orgBadgeLogo" alt="${esc(org.name)}" onerror="this.style.display='none'">`:''}
+              <b>${esc(org.name)}</b>
+              <span class="muted small">${esc(org.country||'')}</span>
+            </div>
+            <div class="small muted"><b>${pts} pts</b> · ${starts} sal. · ${wins} vic. · ${podiums} pod.</div>
+          </div>`;
+        }).join('');
+        return `<div class="card" style="padding:14px;margin-bottom:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <div class="statLabel" style="margin:0">🌐 Trayectoria RACECORE · Organizaciones y Disciplinas</div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">${dDiscs.map(disc=>getDisciplineBadge(disc.id)).join('')}</div>
+          </div>
+          <div style="display:grid;gap:6px">${orgRows}</div>
+        </div>`;
+      })()}
 
       <!-- SECCIÓN: CIRCUITO CON MÁS VICTORIAS & CATEGORÍA MÁS COMPETITIVA -->
       <div class="driverFeatureGrid" style="margin-bottom:14px">
@@ -6534,6 +7060,8 @@ async function addTrack(){
   let trackId='t'+Date.now();
   db.tracks.push({
     id:trackId,
+    organizationId:currentOrgId()==='ALL'?'org_minizrd':currentOrgId(),
+    disciplineId:activeOrganization()?.defaultDiscipline||'miniz',
     name:n,
     country:document.getElementById('trackCountry').value.trim(),
     length:document.getElementById('trackLength').value.trim(),
@@ -7175,15 +7703,15 @@ function closeModal(){
   modal.innerHTML='';
   document.body.classList.remove('modal-open');
 }
-function loginForm() { openModal(`<button class="close" onclick="closeModal()">×</button><h2>Admin Login</h2><p class="muted">Solo para administradores.</p><div class="formrow" style="flex-direction:column; max-width:300px"><input type="email" id="authEmail" placeholder="Correo electrónico"><input type="password" id="authPass" placeholder="Contraseña"><button class="btn" style="margin-top:10px" onclick="doLogin()">Ingresar</button></div>`); }
+function loginForm() { openModal(`<button class="close" onclick="closeModal()">×</button><div class="loginBrandHead"><img src="racecore-logo.png" class="loginBrandLogo" alt="RACECORE"><div class="eyebrow" style="margin-top:6px">THE CORE OF COMPETITION</div></div><h2 style="text-align:center;margin:6px 0 4px">Acceso Administrativo</h2><p class="muted" style="text-align:center;margin-top:0">Solo para administradores autorizados de RACECORE.</p><div class="formrow" style="flex-direction:column;max-width:320px;margin:14px auto 0"><input type="email" id="authEmail" placeholder="Correo electrónico"><input type="password" id="authPass" placeholder="Contraseña"><button class="btn" style="margin-top:10px;width:100%" onclick="doLogin()">Ingresar a RACECORE</button></div>`); }
 function doLogin() { let e = document.getElementById('authEmail').value.trim(); let p = document.getElementById('authPass').value.trim(); if(!e || !p) return alert('Ingresa correo y contraseña'); firebase.auth().signInWithEmailAndPassword(e, p).then(() => { closeModal(); }).catch(err => alert("Error: " + err.message)); }
 function doLogout() { firebase.auth().signOut(); }
-function exportData(){let a=document.createElement('a');a.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(db,null,2));a.download='minizrd-datos.json';a.click()}
-function importData(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=async()=>{try{db=JSON.parse(r.result);db.drivers?.forEach(d=>{if(!d.seasonStats)d.seasonStats={}});if(await save())alert('Datos importados y confirmados en Firebase')}catch(x){alert('JSON inválido')}};r.readAsText(f)}
+function exportData(){let a=document.createElement('a');a.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(db,null,2));a.download='racecore-datos.json';a.click()}
+function importData(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=async()=>{try{db=JSON.parse(r.result);db.drivers?.forEach(d=>{if(!d.seasonStats)d.seasonStats={}});initDbStructure();if(await save())alert('Datos importados y confirmados en Firebase')}catch(x){alert('JSON inválido')}};r.readAsText(f)}
 async function resetDemo(){
   let confirmed=await confirmAdminPassword(
     'Restaurar Datos Demo',
-    '<b>ATENCIÓN:</b> Esto borrará todos tus datos locales y dejará MiniZRD en blanco para comenzar de cero. Esta acción es destructiva e irreversible.'
+    '<b>ATENCIÓN:</b> Esto borrará todos tus datos locales y dejará RACECORE en blanco para comenzar de cero. Esta acción es destructiva e irreversible.'
   );
   if(!confirmed)return;
   const nextDb=JSON.parse(JSON.stringify(demo));
@@ -7550,15 +8078,15 @@ function renderNewsItemMedia(item,context='story'){
   if(dual)return renderNewsDualMedia(dual.d1,dual.d2,context==='story'||context==='feature');
   if(context==='feature'){
     let featImg=item.image||item.d?.photo||item.team?.logo;
-    return featImg?`<img class="newsFeatureMedia" src="${esc(featImg)}" alt="${esc(item.title)}">`:'<div class="newsFeatureMedia newsMediaFallback">MINIZRD</div>';
+    return featImg?`<img class="newsFeatureMedia" src="${esc(featImg)}" alt="${esc(item.title)}">`:'<div class="newsFeatureMedia newsMediaFallback">RACECORE</div>';
   }
   if(context==='rail'){
     return item.d?.photo?`<img src="${esc(item.d.photo)}" alt="${esc(item.d.name)}">`:(item.team?.logo?`<img style="object-fit:contain;background:#fff;padding:4px" src="${esc(item.team.logo)}" alt="${esc(item.team.name)}">`:avatar(item.d,'avatar'));
   }
   if(context==='article'){
-    return item.image?`<img src="${esc(item.image)}" alt="${esc(item.title)}">`:'<div class="newsMediaFallback">MINIZRD</div>';
+    return item.image?`<img src="${esc(item.image)}" alt="${esc(item.title)}">`:'<div class="newsMediaFallback">RACECORE</div>';
   }
-  return item.image?`<img src="${esc(item.image)}" alt="${esc(item.title)}">`:'<div class="newsMediaFallback">MINIZRD NEWSROOM</div>';
+  return item.image?`<img src="${esc(item.image)}" alt="${esc(item.title)}">`:'<div class="newsMediaFallback">RACECORE NEWSROOM</div>';
 }
 function renderNewsItemAvatar(item,cls='avatar'){
   let dual=getNewsDualDrivers(item);
@@ -7569,7 +8097,7 @@ function renderNewsItemAvatar(item,cls='avatar'){
 function renderNewsItemAuthor(item){
   let dual=getNewsDualDrivers(item);
   if(dual)return `${esc(dual.d1.name)} y ${esc(dual.d2.name)}`;
-  return esc(item.d?.name||item.team?.name||'MiniZRD');
+  return esc(item.d?.name||item.team?.name||activeOrganization()?.name||'RACECORE');
 }
 function projectionForSchedule(season,event){
   let cat=normalizeCategory(event?.category||getSeasonCategory(season)),eligible=getSeasonDrivers(season.id).filter(d=>isDriverParticipatingInCategory(d.id,cat));
@@ -7578,7 +8106,7 @@ function projectionForSchedule(season,event){
 }
 function getNextScheduledRace(seasonId=db.activeSeason){let today=new Date().toISOString().slice(0,10),seasons=seasonId?db.seasons.filter(s=>s.id===seasonId):db.seasons,events=[];seasons.forEach(s=>(s.schedule||[]).forEach(e=>{let completed=db.races.some(r=>r.seasonId===s.id&&(String(r.round||'')===String(e.round)||r.name===e.name));if(e.date>=today&&!completed&&e.trackId&&e.round){let eventCopy=Object.assign({},e,{category:normalizeCategory(e.category||s.category||'GT')});events.push({season:s,event:eventCopy})}}));return events.sort((a,b)=>a.event.date.localeCompare(b.event.date))[0]||null}
 
-function newsTypeLabel(type){return ({champion:'Campeonato',firstWin:'Primera victoria','first-win':'Primera victoria','first-podium':'Primer podio','first-category':'Debut en categoría','win-streak':'Racha','new-leader':'Clasificación','first-pole':'Pole','pole-streak':'Racha de poles',climb:'Remontada',drop:'Cambio de posiciones',win:'Resultado','team-leader':'Líder escuderías','team-double':'Doblete escudería','team-win':'Primera victoria del equipo','team-champion':'Campeón escuderías','team-record':'Récord de equipo',record:'Récord histórico','track-record':'Récord de pista','best-duo':'Mejor dupla','next-race':'Próxima carrera',announcement:'Anuncio oficial','race-echo':'Ecos de la carrera',inside:'MINIZRD INSIDE',rivalry:'⚔️ Rivalidad',rating:'Rating',curiosity:'Dato curioso'})[type]||'Actualidad'}
+function newsTypeLabel(type){return ({champion:'Campeonato',firstWin:'Primera victoria','first-win':'Primera victoria','first-podium':'Primer podio','first-category':'Debut en categoría','win-streak':'Racha','new-leader':'Clasificación','first-pole':'Pole','pole-streak':'Racha de poles',climb:'Remontada',drop:'Cambio de posiciones',win:'Resultado','team-leader':'Líder escuderías','team-double':'Doblete escudería','team-win':'Primera victoria del equipo','team-champion':'Campeón escuderías','team-record':'Récord de equipo',record:'Récord histórico','track-record':'Récord de pista','best-duo':'Mejor dupla','next-race':'Próxima carrera',announcement:'Anuncio oficial','race-echo':'Ecos de la carrera',inside:'RACECORE INSIDE',rivalry:'⚔️ Rivalidad',rating:'Rating',curiosity:'Dato curioso'})[type]||'Actualidad'}
 function setNewsCategoryFilter(category){newsCategoryFilter=category==='ALL'?'ALL':normalizeCategory(category);newsSlideIndex=0;document.querySelectorAll('[data-news-category]').forEach(b=>b.classList.toggle('active',b.dataset.newsCategory===newsCategoryFilter));renderNewsPortal()}
 function visibleNewsroomStories(stories=automaticNews()){return stories.filter(n=>newsCategoryFilter==='ALL'||(Array.isArray(n.categoryIds)&&n.categoryIds.length?n.categoryIds:[n.cat]).map(normalizeCategory).includes(newsCategoryFilter)).slice(0,10)}
 function visibleTrackUpdates(stories=automaticNews()){return window.MiniZRDNewsEngine.selectTrackUpdates({stories,category:newsCategoryFilter,categories:CATEGORY_KEYS,limit:3})}
@@ -7587,7 +8115,7 @@ function selectNewsSlide(index){newsSlideIndex=index;renderNewsPortal()}
 function renderNewsPortal(){
   if(!isSectionVisible('inicio'))return;
   let hero=document.getElementById('homeNewsHero'),feed=document.getElementById('homeNews');if(!hero||!feed)return;let all=automaticNews(),list=visibleNewsroomStories(all);
-  if(!list.length){hero.innerHTML='<div class="newsEmptyHero"><span>MINIZRD NEWSROOM</span><h2>Todavía no hay historias oficiales en esta categoría</h2><p>Las noticias aparecerán automáticamente al registrar resultados verificables.</p></div>';feed.innerHTML='';return}
+  if(!list.length){hero.innerHTML='<div class="newsEmptyHero"><span>RACECORE NEWSROOM</span><h2>Todavía no hay historias oficiales en esta categoría</h2><p>Las noticias aparecerán automáticamente al registrar resultados verificables.</p></div>';feed.innerHTML='';return}
   newsSlideIndex=((newsSlideIndex%list.length)+list.length)%list.length;let feature=list[newsSlideIndex],side=[list[(newsSlideIndex+1)%list.length],list[(newsSlideIndex+2)%list.length]].filter((x,i,a)=>x&&x.id!==feature.id&&a.findIndex(y=>y.id===x.id)===i);
   let featMedia=renderNewsItemMedia(feature,'feature'),featAvatar=renderNewsItemAvatar(feature),featAuthor=renderNewsItemAuthor(feature);
   hero.innerHTML=`<div class="newsHeroStage"><article class="newsFeature" onclick="openNewsStory('${feature.id}')">${featMedia}<div class="newsFeatureShade"></div><div class="newsFeatureContent"><div class="newsKicker"><span>${feature.storyOfDay?'⭐ HISTORIA DEL DÍA':(feature.isManual?'📢 ANUNCIO OFICIAL':'DESTACADA')}</span><span class="newsMultiBadges">${getCategoryBadges(feature.categoryIds||[feature.cat])}</span><span class="newsCategoryTag">${NEWS_CATEGORIES[feature.category||getNewsCategoryByType(feature.type)]?.icon||'📰'} ${NEWS_CATEGORIES[feature.category||getNewsCategoryByType(feature.type)]?.label||'Actualidad'}</span><span>${esc(feature.format||newsTypeLabel(feature.type))}</span></div><h2>${esc(feature.title)}</h2><p>${esc(feature.excerpt)}</p><div class="newsByline">${featAvatar}<div><b>${featAuthor}</b><span>${fmt(feature.date)}${feature.race?.name?` · ${esc(feature.race.name)}`:''}</span></div></div><button class="newsReadButton">LEER HISTORIA <span>→</span></button></div></article><aside class="newsHeroRail">${side.map(n=>{let dualSide=getNewsDualDrivers(n);return `<article class="newsRailCard" onclick="openNewsStory('${n.id}')"><div class="newsRailVisual ${dualSide?'dual':''}">${renderNewsItemMedia(n,'rail')}</div><div><div class="newsRailMeta"><span class="newsMultiBadges">${getCategoryBadges(n.categoryIds||[n.cat])}</span><span class="newsCategoryTag">${NEWS_CATEGORIES[n.category||getNewsCategoryByType(n.type)]?.icon||'📰'} ${NEWS_CATEGORIES[n.category||getNewsCategoryByType(n.type)]?.label||'Actualidad'}</span><span>${fmt(n.date)}</span></div><h3>${esc(n.title)}</h3><p>${esc(n.excerpt)}</p></div></article>`;}).join('')}</aside></div><div class="newsCarouselControls"><button onclick="shiftNewsSlide(-1)" aria-label="Noticia anterior">‹</button><div>${list.map((_,i)=>`<button class="newsDot ${i===newsSlideIndex?'active':''}" onclick="selectNewsSlide(${i})" aria-label="Ver noticia ${i+1}"></button>`).join('')}</div><button onclick="shiftNewsSlide(1)" aria-label="Noticia siguiente">›</button><span>${newsSlideIndex+1} / ${list.length}</span></div>`;
@@ -7610,7 +8138,7 @@ function openNewsStory(id){
   let avatarHtml=renderNewsItemAvatar(item,'avatar');
   let authorName=renderNewsItemAuthor(item);
   let toolbarDriversHtml=dual?`<button class="btn" onclick="profile('${dual.d1.id}')">Ver perfil: ${esc(dual.d1.name)}</button><button class="btn secondary" onclick="profile('${dual.d2.id}')">Ver perfil: ${esc(dual.d2.name)}</button>`:(item.d?`<button class="btn" onclick="profile('${item.d.id}')">Ver perfil del piloto</button>`:'');
-  openModal(`<button class="close" onclick="closeModal()">×</button><article class="newsStory"><div class="newsStoryHero">${mediaHtml}<div class="newsStoryShade"></div><div class="newsStoryHeadline"><div><span class="newsMultiBadges">${getCategoryBadges(item.categoryIds||[item.cat])}</span> <span class="newsCategoryTag">${catMeta.icon} ${esc(catMeta.label)}</span> <span>${esc(item.format||newsTypeLabel(item.type))}</span></div><h1>${esc(item.title)}</h1><p>${esc(item.excerpt)}</p></div></div><div class="newsStoryByline">${avatarHtml}<div><b>${authorName}</b><span>${fmt(item.date)}${item.race?.name?` · Datos oficiales de ${esc(item.race.name)}`:''}</span></div></div><div class="newsStoryCopy"><p>${esc(item.body||'MiniZRD detectó este acontecimiento al procesar los registros oficiales de la competición. La información se actualiza automáticamente desde la base de datos de la liga.')}</p><div class="newsFacts">${(item.facts||[]).filter(Boolean).map(f=>`<div><span>Dato verificado</span><b>${esc(f)}</b></div>`).join('')}${row?`<div><span>Posición final</span><b>${row.position}.º · ${row.points} puntos</b></div>`:''}${track?`<div><span>Pista</span><b>${esc(track.name)}</b></div>`:''}</div><p class="newsDataNotice">${item.isManual?'Comunicado publicado oficialmente por la administración de MINIZRD.':'Contenido generado automáticamente con datos disponibles en MINIZRD. No se añaden estadísticas no registradas.'}</p></div><div class="toolbar">${item.race?.id&&!String(item.race.id).startsWith('sch_')&&!['stat','stat_duo','rec_hall'].includes(item.race.id)?`<button class="btn secondary" onclick="showRaceResult('${item.race.id}')">Ver resultado oficial</button>`:''}${toolbarDriversHtml}${item.team?`<button class="btn secondary" onclick="showTeamProfile('${item.team.id}')">Ver perfil de la escudería</button>`:''}</div></article>`,'newsStoryModal');
+  openModal(`<button class="close" onclick="closeModal()">×</button><article class="newsStory"><div class="newsStoryHero">${mediaHtml}<div class="newsStoryShade"></div><div class="newsStoryHeadline"><div><span class="newsMultiBadges">${getCategoryBadges(item.categoryIds||[item.cat])}</span> <span class="newsCategoryTag">${catMeta.icon} ${esc(catMeta.label)}</span> <span>${esc(item.format||newsTypeLabel(item.type))}</span></div><h1>${esc(item.title)}</h1><p>${esc(item.excerpt)}</p></div></div><div class="newsStoryByline">${avatarHtml}<div><b>${authorName}</b><span>${fmt(item.date)}${item.race?.name?` · Datos oficiales de ${esc(item.race.name)}`:''}</span></div></div><div class="newsStoryCopy"><p>${esc(item.body||'RACECORE detectó este acontecimiento al procesar los registros oficiales de la competición. La información se actualiza automáticamente desde la base de datos oficial.')}</p><div class="newsFacts">${(item.facts||[]).filter(Boolean).map(f=>`<div><span>Dato verificado</span><b>${esc(f)}</b></div>`).join('')}${row?`<div><span>Posición final</span><b>${row.position}.º · ${row.points} puntos</b></div>`:''}${track?`<div><span>Pista</span><b>${esc(track.name)}</b></div>`:''}</div><p class="newsDataNotice">${item.isManual?'Comunicado publicado oficialmente por la administración de RACECORE.':'Contenido generado automáticamente con datos oficiales en RACECORE. No se añaden estadísticas no registradas.'}</p></div><div class="toolbar">${item.race?.id&&!String(item.race.id).startsWith('sch_')&&!['stat','stat_duo','rec_hall'].includes(item.race.id)?`<button class="btn secondary" onclick="showRaceResult('${item.race.id}')">Ver resultado oficial</button>`:''}${toolbarDriversHtml}${item.team?`<button class="btn secondary" onclick="showTeamProfile('${item.team.id}')">Ver perfil de la escudería</button>`:''}</div></article>`,'newsStoryModal');
 }
 
 function renderAdminNews(){
@@ -8094,10 +8622,10 @@ renderChampRounds=function(seasonId){
 
 function applyTheme(){
   if(typeof document!=='undefined'&&document.body){
-    document.body.classList.remove('light','light-theme');
+    document.body.classList.remove('dark-theme');
   }
   if(typeof localStorage!=='undefined'){
-    localStorage.setItem('minizrd_theme','dark');
+    localStorage.setItem('racecore_theme','apex');
   }
 }
 function toggleTheme(){}

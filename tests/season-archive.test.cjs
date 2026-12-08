@@ -58,6 +58,7 @@ test('style.css defines styling for ARCHIVADOS tab, search wrap, cards and badge
 
 test('toggleArchiveSeason archives, switches activeSeason to next visible season, unarchives, and rolls back on save failure', async () => {
   const code = [
+    extractFn(script, 'function getOrgSeasons('),
     extractFn(script, 'function isSeasonArchived('),
     extractFn(script, 'function getVisibleSeasons('),
     extractFn(script, 'function getArchivedSeasons('),
@@ -70,6 +71,7 @@ test('toggleArchiveSeason archives, switches activeSeason to next visible season
   let renderCalls = 0;
   let alerts = [];
   const ctx = {
+    OrgLib: null,
     isAdmin: false,
     editingSeasonId: null,
     selectedPublicSeasonId: 's1',
@@ -126,6 +128,7 @@ test('toggleArchiveSeason archives, switches activeSeason to next visible season
 
 test('filterArchivedSeasonsList searches archived championships by name, year, category, and champion', () => {
   const code = [
+    extractFn(script, 'function getOrgSeasons('),
     extractFn(script, 'function isMulticlassSeason('),
     extractFn(script, 'function getSeasonClasses('),
     extractFn(script, 'function seasonHasCategory('),
@@ -147,6 +150,7 @@ test('filterArchivedSeasonsList searches archived championships by name, year, c
   };
 
   const ctx = {
+    OrgLib: null,
     db,
     MulticlassLib,
     seasonsArchivedSearchQuery: '',

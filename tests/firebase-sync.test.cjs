@@ -39,7 +39,7 @@ test('writes only changed paths after checking the remote revision',async()=>{
   assert.equal(calls[1].options.body,JSON.stringify({updatedAt:101}));
   assert.match(calls[1].url,/writeSizeLimit=unlimited/);
   assert.match(calls[1].url,/print=silent/);
-  assert.equal(result.protectedRecordsChecked,7);
+  assert.equal(result.protectedRecordsChecked,9);
 });
 
 test('protects dynamic categories collection against accidental deletion',async()=>{

@@ -42,7 +42,7 @@ test('public UI exposes filters, forecast, news and Hall of Fame modules', () =>
     assert.match(html, new RegExp(`id="${id}"`));
   }
   assert.match(html, /PRONÓSTICOS DE LA SIGUIENTE RONDA/);
-  assert.match(html, /MiniZRD Newsroom/);
+  assert.match(html, /RACECORE Newsroom/);
   assert.match(html, /data-driver-category="LM_GYRO"/);
 });
 
