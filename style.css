@@ -6084,3 +6084,411 @@ nav#nav button.active::after{
     grid-template-columns:1fr;
   }
 }
+
+/* ============================================================================
+   100% ZOOM DESKTOP & MOBILE VIEWPORT CALIBRATION (PC, LAPTOP & PHONES)
+   ============================================================================ */
+html,body{
+  max-width:100%;
+  overflow-x:hidden;
+  overflow-x:clip;
+}
+img,svg,canvas,video{
+  max-width:100%;
+}
+main.shell,main.shell > section,.card,.admin,.tableWrap{
+  min-width:0;
+  max-width:100%;
+}
+header .shell,.seasonbar .shell,.rcFooter .shell{
+  max-width:1280px;
+  padding-left:clamp(12px,2vw,22px);
+  padding-right:clamp(12px,2vw,22px);
+}
+main.shell{
+  max-width:1280px;
+  padding:18px clamp(12px,2vw,22px) 48px;
+}
+header .nav{
+  min-height:56px;
+  gap:12px;
+}
+.brandLogo{
+  height:34px;
+  max-width:132px;
+}
+.brandTagline{
+  font-size:9px;
+  letter-spacing:1.1px;
+  padding-left:8px;
+}
+nav#nav button{
+  padding:16px 9px;
+  font-size:13px;
+  letter-spacing:.25px;
+}
+.seasonbar .inner{
+  min-height:42px;
+  padding-top:6px;
+  padding-bottom:6px;
+  gap:6px 12px;
+  flex-wrap:nowrap;
+}
+.orgBarGroup,.seasonBarGroup{
+  flex-wrap:nowrap;
+  min-width:0;
+}
+.seasonBarGroup{
+  flex:1;
+  min-width:0;
+}
+.seasonbar select{
+  padding:5px 10px;
+  font-size:12.5px;
+  max-width:280px;
+}
+.orgSelect{
+  max-width:210px !important;
+}
+.orgBadgeChip{
+  padding:3px 8px;
+  font-size:11px;
+  white-space:nowrap;
+}
+#seasonHint{
+  font-size:11.5px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.pageTitle{
+  margin-bottom:12px;
+  gap:12px;
+}
+.pageTitle h1,.newsPortalHead h1{
+  font-size:clamp(24px,2.3vw,34px);
+  line-height:1.06;
+  letter-spacing:-0.9px;
+  margin:2px 0 4px;
+}
+.pageTitle h1::after,.newsPortalHead h1::after{
+  width:38px;
+  height:3px;
+  margin:7px 0 5px;
+}
+.newsPortal{
+  margin:0 0 18px;
+}
+.newsPortalHead,.newsSectionHead{
+  margin-bottom:10px;
+  gap:12px;
+}
+.newsHeroStage{
+  grid-template-columns:minmax(0,1.95fr) minmax(265px,1fr);
+  gap:12px;
+  min-height:clamp(310px,45vh,400px);
+}
+.newsFeature{
+  min-height:clamp(310px,45vh,400px);
+  border-radius:14px;
+}
+.newsFeatureContent{
+  left:clamp(18px,2.5vw,34px);
+  bottom:clamp(16px,2.4vw,28px);
+  width:min(560px,84%);
+}
+.newsFeatureContent h2{
+  font-size:clamp(22px,2.4vw,34px);
+  line-height:1.06;
+  letter-spacing:-0.8px;
+  margin:0 0 8px;
+}
+.newsFeatureContent > p{
+  font-size:13.5px;
+  line-height:1.45;
+  margin:0 0 12px;
+}
+.newsByline{
+  margin:0 0 12px;
+}
+.newsHeroRail{
+  gap:10px;
+}
+.newsRailCard{
+  grid-template-columns:94px minmax(0,1fr);
+  gap:11px;
+  padding:11px;
+}
+.newsRailVisual{
+  min-height:118px;
+}
+.newsRailCard h3{
+  font-size:15.5px;
+  line-height:1.18;
+  margin:6px 0 5px;
+}
+.newsRailCard p{
+  font-size:12px;
+  line-height:1.38;
+  margin:0;
+}
+.card{
+  padding:15px;
+}
+.statCard{
+  padding:14px 16px;
+}
+.statValue{
+  font-size:26px;
+}
+.section{
+  margin-top:20px;
+}
+.tableWrap table{
+  min-width:620px;
+}
+.tableWrap thead th{
+  padding:10px 11px;
+  font-size:11px;
+}
+.tableWrap td{
+  padding:9px 11px;
+  font-size:13px;
+}
+.chartContainer{
+  height:290px;
+  min-height:290px;
+  max-height:290px;
+}
+.chartContainer.heroContainer{
+  height:320px;
+  min-height:320px;
+  max-height:320px;
+}
+.latestEventContainer{
+  padding:16px 18px;
+}
+.latestEventHero{
+  padding:15px 18px;
+  margin-bottom:14px;
+}
+.latestEventTitle{
+  font-size:24px;
+}
+.latestEventRound{
+  font-size:17px;
+}
+.podiumStageWrapper{
+  padding:30px 16px 0;
+}
+#tracksPublic,#seasonsPublic{
+  grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
+  gap:14px;
+}
+.teamsGrid{
+  grid-template-columns:repeat(auto-fill,minmax(275px,1fr));
+  gap:14px;
+}
+.driverListPublic{
+  gap:13px;
+}
+.driverCard .number{
+  font-size:38px;
+}
+.modalbox{
+  width:min(900px,100%);
+  max-height:calc(100vh - 28px);
+  max-height:calc(100dvh - 28px);
+  padding:20px;
+}
+
+@media(max-width:1200px){
+  .brandTagline{display:none;}
+  nav#nav button{padding:15px 8px;font-size:12.5px;}
+}
+@media(max-width:960px){
+  .seasonbar .inner{flex-wrap:wrap;}
+  .seasonBarDivider{display:none;}
+  .newsHeroStage{grid-template-columns:1fr;min-height:0;}
+  .newsFeature{min-height:330px;}
+}
+@media(max-width:860px){
+  header .nav{min-height:54px;gap:8px;}
+  .menuBtn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:38px;
+    height:38px;
+    border:0;
+    background:rgba(255,255,255,.08);
+    border-radius:8px;
+    color:#FFFFFF;
+    font-size:22px;
+    flex-shrink:0;
+  }
+  .brandLogo{height:30px;max-width:120px;}
+  #nav{
+    display:none;
+    flex-direction:column;
+    align-items:stretch;
+    position:fixed;
+    top:57px;
+    left:0;
+    right:0;
+    width:100%;
+    max-height:calc(100vh - 57px);
+    max-height:calc(100dvh - 57px);
+    overflow-y:auto;
+    background:#0C1831;
+    padding:10px 14px 16px;
+    border-bottom:3px solid var(--red);
+    box-shadow:0 16px 36px rgba(8,13,22,.45);
+    z-index:60;
+  }
+  #nav.open{display:flex;}
+  nav#nav button{
+    width:100%;
+    text-align:left;
+    padding:12px 14px;
+    font-size:14px;
+    border-radius:8px;
+    margin-bottom:2px;
+  }
+  nav#nav button.active::after{
+    left:0;
+    right:auto;
+    top:6px;
+    bottom:6px;
+    width:4px;
+    height:auto;
+    border-radius:4px;
+  }
+  .seasonbar .inner{
+    flex-direction:column;
+    align-items:stretch;
+    gap:6px;
+    padding:8px 12px;
+  }
+  .orgBarGroup,.seasonBarGroup{
+    width:100%;
+    flex-wrap:wrap;
+    gap:6px;
+  }
+  .seasonbar select,.orgSelect{
+    width:100% !important;
+    max-width:100% !important;
+    min-width:0 !important;
+    flex:1 1 100% !important;
+  }
+  .orgBadgeChip{
+    max-width:100%;
+    white-space:normal;
+  }
+  #seasonHint{white-space:normal;}
+}
+@media(max-width:640px){
+  main.shell{padding:12px 10px 36px;}
+  .pageTitle{flex-direction:column;align-items:flex-start;gap:8px;margin-bottom:10px;}
+  .pageTitle h1,.newsPortalHead h1{font-size:24px;letter-spacing:-0.6px;}
+  .newsFeature{min-height:300px;border-radius:14px;}
+  .newsFeatureContent{left:14px;right:14px;bottom:16px;width:auto;}
+  .newsFeatureContent h2{font-size:21px;line-height:1.12;}
+  .newsFeatureContent > p{font-size:12.5px;-webkit-line-clamp:3;}
+  .newsHeroRail{grid-template-columns:1fr;}
+  .newsRailCard{grid-template-columns:78px minmax(0,1fr);min-height:106px;padding:10px;gap:10px;}
+  .newsRailVisual{min-height:86px;}
+  .newsRailCard h3{font-size:14.5px;}
+  .newsCategoryFilter,.categoryFilter,.rankTabsWrap{
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+    padding-bottom:4px;
+    width:100%;
+    max-width:100%;
+  }
+  .newsCategoryFilter::-webkit-scrollbar,.categoryFilter::-webkit-scrollbar,.rankTabsWrap::-webkit-scrollbar{
+    display:none;
+  }
+  .newsCategoryFilter button,.categoryFilter button,.rankTabsWrap button{
+    flex:0 0 auto;
+    white-space:nowrap;
+  }
+  .homeStatsGrid,.grid4{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+  }
+  .statCard{padding:11px 12px;}
+  .statValue{font-size:22px;}
+  .grid,.driverListPublic,.teamsGrid,#tracksPublic,#seasonsPublic,.homeActiveChampsGrid{
+    grid-template-columns:1fr;
+    gap:10px;
+  }
+  .tableWrap{
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
+  }
+  .tableWrap table{min-width:500px;}
+  .tableWrap thead th,.tableWrap td{padding:8px 8px;font-size:12px;}
+  .latestEventContainer{padding:12px;border-radius:14px;}
+  .latestEventHero{padding:14px;margin-bottom:12px;}
+  .latestEventTitle{font-size:20px;}
+  .podiumStageWrapper{padding:26px 8px 0;border-radius:14px;}
+  .podiumGrid{gap:6px;}
+  .podiumCard{padding:10px 4px 8px;border-radius:12px;}
+  .podiumDriverName{font-size:11.5px;word-break:break-word;}
+  .admin{padding:12px;border-radius:12px;}
+  .formrow{gap:8px;}
+  .formrow > *{flex:1 1 100% !important;min-width:0 !important;max-width:100% !important;}
+  .admin input,.admin select,.admin textarea,.modalbox input,.modalbox select,.modalbox textarea,.seasonbar select,input.search,.shareBox input{
+    font-size:16px;
+    min-width:0 !important;
+    max-width:100% !important;
+  }
+  .admin input[type="color"],.modalbox input[type="color"]{
+    width:52px !important;
+    flex:0 0 auto !important;
+  }
+  .admin input[type="checkbox"],.admin input[type="radio"],.modalbox input[type="checkbox"],.modalbox input[type="radio"]{
+    width:auto !important;
+    flex:0 0 auto !important;
+  }
+  .raceBuilder{
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
+  }
+  .raceHead,.raceRow{min-width:480px;}
+  .modal{padding:8px;}
+  .modalbox{
+    width:100%;
+    max-height:calc(100vh - 16px);
+    max-height:calc(100dvh - 16px);
+    padding:14px 12px;
+    border-radius:14px;
+  }
+  .profileRatingsGrid{
+    margin-left:0;
+    width:100%;
+    justify-content:center;
+  }
+  .profileRatingCard{
+    flex:1 1 calc(50% - 6px);
+    min-width:108px;
+  }
+  .driverFeatureGrid,.trackRecordGrid,.editDriverFormGrid{
+    grid-template-columns:1fr;
+  }
+  .rcFooterInner{
+    flex-direction:column;
+    align-items:flex-start;
+    gap:12px;
+    padding:18px 12px;
+  }
+}
+@media(max-width:380px){
+  .newsFeature{min-height:270px;}
+  .newsFeatureContent h2{font-size:19px;}
+  .statValue{font-size:20px;}
+  .podiumDriverName{font-size:10.5px;}
+}

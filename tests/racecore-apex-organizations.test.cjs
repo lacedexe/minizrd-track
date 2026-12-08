@@ -452,3 +452,26 @@ test('14. Permanent unique pilot numbers (1-999) preserve existing numbers and p
   assert.match(html, /id="btnAutoAssignNumbers"/);
   assert.match(analysis, /driverNumberBadge/);
 });
+
+test('100%-zoom desktop framing and mobile viewport calibration in index.html and style.css', () => {
+  assert.match(html, /<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">/);
+  assert.doesNotMatch(html, /maximum-scale=1|user-scalable=no/);
+  assert.match(html, /style\.css\?v=20261208d/);
+
+  assert.match(css, /max-width:1280px/);
+  assert.match(css, /clamp\(310px,45vh,400px\)/);
+  assert.match(css, /overflow-x:clip/);
+  assert.match(css, /100dvh/);
+  assert.match(css, /@media\(max-width:860px\)/);
+  assert.match(css, /@media\(max-width:640px\)/);
+  assert.match(css, /@media\(max-width:380px\)/);
+
+  // Verify balanced braces across style.css (ignores string/comment edge noise safely)
+  let depth = 0;
+  for (const ch of css) {
+    if (ch === '{') depth++;
+    else if (ch === '}') depth--;
+    assert.ok(depth >= 0, 'Unexpected closing brace in style.css');
+  }
+  assert.equal(depth, 0, 'Balanced curly braces in style.css');
+});
