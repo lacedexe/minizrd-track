@@ -70,11 +70,11 @@ test('4, 5 & 10. Non-destructive migration preserves 100% of MiniZRD data as fir
 
   OrgLib.ensureOrganizationsMigration(legacyDb);
 
-  // MiniZRD is preserved as first official built-in organization with original logo.png
+  // Base official organization is RACE GLOBAL (preserving id org_minizrd so zero historical data is lost)
   assert.equal(legacyDb.organizations.length, 1);
   assert.equal(legacyDb.organizations[0].id, 'org_minizrd');
-  assert.equal(legacyDb.organizations[0].name, 'MiniZRD');
-  assert.equal(legacyDb.organizations[0].logo, 'logo.png');
+  assert.equal(legacyDb.organizations[0].name, 'RACE GLOBAL');
+  assert.equal(legacyDb.organizations[0].logo, 'racecore-logo.png');
   assert.equal(legacyDb.organizations[0].builtin, true);
   assert.equal(legacyDb.activeOrganization, 'org_minizrd');
 
@@ -166,18 +166,44 @@ test('7 & 10. Configurable drop-worst rounds, custom org/discipline validation, 
   assert.equal(validOrg.ok, true);
   assert.equal(validOrg.data.defaultDiscipline, 'simracing');
 
-  const dupOrg = OrgLib.validateOrganizationInput(db, { name: 'MiniZRD', acronym: 'MINIZRD' });
+  const dupOrg = OrgLib.validateOrganizationInput(db, { name: 'RACE GLOBAL', acronym: 'RACE GLOBAL' });
   assert.equal(dupOrg.ok, false);
 
   const validDisc = OrgLib.validateDisciplineInput(db, { name: 'Time Attack', acronym: 'TA', icon: '⏱️', color: '#E60012', difficultyWeight: 86 });
   assert.equal(validDisc.ok, true);
 
   // Firebase sync protects organizations and disciplines against accidental deletion
+  // while allowing automatic cleanup of legacy auto-seeded unused placeholder disciplines
   assert.ok(FirebaseSync.PROTECTED_ENTITY_COLLECTIONS.includes('organizations'));
   assert.ok(FirebaseSync.PROTECTED_ENTITY_COLLECTIONS.includes('disciplines'));
   const missing = FirebaseSync.missingProtectedEntities(
-    { organizations: [{ id: 'org_minizrd' }], disciplines: [{ id: 'miniz' }] },
-    { organizations: [], disciplines: [{ id: 'miniz' }] }
+    {
+      organizations: [{ id: 'org_minizrd' }],
+      disciplines: [
+        { id: 'miniz', name: 'Mini-Z', builtin: true },
+        { id: 'karting', name: 'Karting', builtin: true },
+        { id: 'disc_custom', name: '1/5 Escala', custom: true }
+      ]
+    },
+    {
+      organizations: [{ id: 'org_minizrd' }, { id: 'org_adorc', name: 'ADOCAR RC' }],
+      disciplines: [
+        { id: 'miniz', name: 'Mini-Z', builtin: true },
+        { id: 'disc_custom', name: '1/5 Escala', custom: true }
+      ]
+    }
   );
-  assert.deepEqual(missing, ['organizations/org_minizrd']);
+  assert.deepEqual(missing, []);
+
+  // Admin-created custom disciplines remain strictly protected
+  const missingCustom = FirebaseSync.missingProtectedEntities(
+    { disciplines: [{ id: 'disc_custom', name: '1/5 Escala', custom: true }] },
+    { disciplines: [] }
+  );
+  assert.deepEqual(missingCustom, ['disciplines/disc_custom']);
+
+  // UI exposes pilot checklist for adding Mini-Z pilots into any organization (Create & Edit)
+  assert.match(html, /id="newOrgDriversList"/);
+  assert.match(script, /function renderOrgDriversChecklist\(/);
+  assert.match(script, /id="editOrgDriversList"/);
 });

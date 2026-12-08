@@ -238,7 +238,7 @@
   <div class="editSectionTitle">
     <div>
       <h2 style="margin:0">🌐 Organizaciones, Ligas y Disciplinas (RACECORE)</h2>
-      <p class="muted small" style="margin:4px 0 0">Administra múltiples ligas y modalidades del automovilismo dentro de RACECORE. MiniZRD se conserva como la primera organización oficial con todo su historial intacto.</p>
+      <p class="muted small" style="margin:4px 0 0">Administra organizaciones, ligas y modalidades deportivas dentro de RACECORE. <b>RACE GLOBAL</b> agrupa todas las competiciones oficiales actuales conservando el historial íntegro.</p>
     </div>
   </div>
   <div class="formrow">
@@ -257,6 +257,20 @@
   <div style="margin-top:10px">
     <div class="small muted" style="font-weight:800;margin-bottom:6px">Disciplinas deportivas habilitadas:</div>
     <div id="newOrgDisciplinesCheckboxes" class="newsCatCheckGrid"></div>
+  </div>
+  <div class="initialDriversContainer" id="newOrgDriversWrap" style="margin-top:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+      <div>
+        <span style="font-size:13px;font-weight:800">👥 Pilotos participantes de esta organización <span id="newOrgDriversCount" class="muted small">(0 seleccionados)</span></span>
+        <div class="muted small">Selecciona los pilotos registrados (incluidos los de Mini-Z) que también competirán en esta organización con su mismo perfil.</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="btn secondary" style="padding:4px 8px;font-size:11px" onclick="toggleAllOrgDrivers('new',true)">Marcar todos</button>
+        <button type="button" class="btn secondary" style="padding:4px 8px;font-size:11px" onclick="toggleAllOrgDrivers('new',false)">Desmarcar todos</button>
+      </div>
+    </div>
+    <input id="newOrgDriverSearch" class="search" style="max-width:100%;margin-bottom:8px" placeholder="Buscar piloto por nombre o equipo..." oninput="filterOrgDriversList('new',this.value)">
+    <div id="newOrgDriversList" class="initialDriversList"></div>
   </div>
   <div class="toolbar" style="margin-top:12px">
     <button type="button" class="btn" onclick="addOrganization()">+ Crear organización</button>
@@ -393,14 +407,14 @@
 <script src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.4.0/firebase-database-compat.js"></script>
-<script src="organizations.js?v=20261207g"></script>
+<script src="organizations.js?v=20261207j"></script>
 <script src="categories.js?v=20261207d"></script>
 <script src="multiclass.js?v=20261207d"></script>
 <script src="championship-probability.js?v=20261207d"></script>
 <script src="rating-difficulty.js?v=20261207d"></script>
 <script src="news-engine.js?v=20261207d"></script>
 <script src="team-head-to-head.js?v=20261207d"></script>
-<script src="firebase-sync.js?v=20261207d"></script>
-<script src="script.js?v=20261207h"></script>
+<script src="firebase-sync.js?v=20261207j"></script>
+<script src="script.js?v=20261207j"></script>
 <script src="analysis.js?v=20261207d"></script>
 </body></html>

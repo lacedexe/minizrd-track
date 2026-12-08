@@ -18,11 +18,11 @@
 
   const DEFAULT_MINIZRD_ORG = {
     id: DEFAULT_ORG_ID,
-    name: 'MiniZRD',
-    acronym: 'MINIZRD',
-    logo: 'logo.png',
+    name: 'RACE GLOBAL',
+    acronym: 'RACE GLOBAL',
+    logo: 'racecore-logo.png',
     country: 'República Dominicana',
-    description: 'Liga oficial de automovilismo Mini-Z de República Dominicana. Primera organización oficial integrada en RACECORE.',
+    description: 'Organización oficial principal de RACECORE. Agrupa las competiciones, campeonatos y estadísticas oficiales.',
     disciplines: ['miniz'],
     defaultDiscipline: 'miniz',
     admins: [],
@@ -90,18 +90,23 @@
     const existingOrgs = Array.isArray(db.organizations) ? db.organizations : [];
     const orgMap = new Map();
 
-    // Always guarantee MiniZRD is present as first official organization
-    const savedMinizrd = existingOrgs.find(o => o && o.id === DEFAULT_ORG_ID);
+    // Always guarantee the base official organization (RACE GLOBAL, preserving id org_minizrd so zero historical data is lost)
+    const savedBase = existingOrgs.find(o => o && o.id === DEFAULT_ORG_ID);
+    const upgradedName = (!savedBase?.name || savedBase.name === 'MiniZRD') ? DEFAULT_MINIZRD_ORG.name : savedBase.name;
+    const upgradedAcronym = (!savedBase?.acronym || savedBase.acronym === 'MINIZRD') ? DEFAULT_MINIZRD_ORG.acronym : savedBase.acronym;
+    const upgradedLogo = (!savedBase?.logo || savedBase.logo === 'logo.png') ? DEFAULT_MINIZRD_ORG.logo : savedBase.logo;
     orgMap.set(DEFAULT_ORG_ID, {
       ...DEFAULT_MINIZRD_ORG,
-      ...(savedMinizrd || {}),
+      ...(savedBase || {}),
       id: DEFAULT_ORG_ID,
-      logo: (savedMinizrd && savedMinizrd.logo) ? savedMinizrd.logo : DEFAULT_MINIZRD_ORG.logo,
-      disciplines: Array.isArray(savedMinizrd?.disciplines) && savedMinizrd.disciplines.length
-        ? [...new Set(savedMinizrd.disciplines)]
+      name: upgradedName,
+      acronym: upgradedAcronym,
+      logo: upgradedLogo,
+      disciplines: Array.isArray(savedBase?.disciplines) && savedBase.disciplines.length
+        ? [...new Set(savedBase.disciplines)]
         : ['miniz'],
-      defaultClasses: Array.isArray(savedMinizrd?.defaultClasses) && savedMinizrd.defaultClasses.length >= 2
-        ? savedMinizrd.defaultClasses
+      defaultClasses: Array.isArray(savedBase?.defaultClasses) && savedBase.defaultClasses.length >= 2
+        ? savedBase.defaultClasses
         : DEFAULT_MINIZRD_ORG.defaultClasses.map(c => ({ ...c })),
       builtin: true
     });

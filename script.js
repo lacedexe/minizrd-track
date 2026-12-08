@@ -686,7 +686,7 @@ function currentOrgId(){
   return OrgLib.DEFAULT_ORG_ID;
 }
 function activeOrganization(){
-  if(!OrgLib)return {id:'org_minizrd',name:'MiniZRD',acronym:'MINIZRD',logo:'logo.png',country:'República Dominicana',disciplines:['miniz'],defaultDiscipline:'miniz'};
+  if(!OrgLib)return {id:'org_minizrd',name:'RACE GLOBAL',acronym:'RACE GLOBAL',logo:'racecore-logo.png',country:'República Dominicana',disciplines:['miniz'],defaultDiscipline:'miniz'};
   return OrgLib.getOrganization(db,currentOrgId());
 }
 function getDisciplineInfo(disciplineId){
@@ -2197,8 +2197,9 @@ function renderTopOrgBar(){
   const orgs=Array.isArray(db.organizations)&&db.organizations.length?db.organizations:[OrgLib?.DEFAULT_MINIZRD_ORG].filter(Boolean);
   const curId=currentOrgId();
   if(sel){
-    sel.innerHTML=orgs.filter(o=>!o.archived||o.id===curId).map(o=>`<option value="${esc(o.id)}" ${o.id===curId?'selected':''}>${esc(o.name)}${o.country?' · '+esc(o.country):''}</option>`).join('')+
-      `<option value="ALL" ${curId==='ALL'?'selected':''}>🌐 Todas las organizaciones (RACECORE)</option>`;
+    const visibleOrgs=orgs.filter(o=>!o.archived||o.id===curId);
+    sel.innerHTML=visibleOrgs.map(o=>`<option value="${esc(o.id)}" ${o.id===curId?'selected':''}>${esc(o.name)}${o.country?' · '+esc(o.country):''}</option>`).join('')+
+      (visibleOrgs.length>1?`<option value="ALL" ${curId==='ALL'?'selected':''}>🌐 Todas las organizaciones (RACECORE)</option>`:'');
     sel.value=curId;
   }
   const badge=document.getElementById('orgActiveBadge');
@@ -4366,6 +4367,48 @@ async function deleteCategory(id){
 }
 
 /* Gestión de Organizaciones, Ligas y Disciplinas (RACECORE) */
+function renderOrgDriversChecklist(prefix, selectedIdsSet){
+  const listEl=document.getElementById(prefix==='edit'?'editOrgDriversList':'newOrgDriversList');
+  if(!listEl)return;
+  const cbName=prefix==='edit'?'editOrgDriverCheck':'newOrgDriverCheck';
+  const prevChecked=selectedIdsSet instanceof Set
+    ? selectedIdsSet
+    : new Set([...listEl.querySelectorAll(`input[name="${cbName}"]:checked`)].map(i=>i.value));
+  const sortedDrivers=(db.drivers||[]).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+  listEl.innerHTML=sortedDrivers.length?sortedDrivers.map(d=>{
+    const isChecked=prevChecked.has(d.id);
+    const searchKey=esc(`${d.name||''} ${d.team||''} ${d.number||''}`.toLowerCase());
+    return `<label class="addPilotItem orgDriverCheckItem" data-driver-search="${searchKey}" style="font-size:12px"><input type="checkbox" name="${cbName}" value="${esc(d.id)}" ${isChecked?'checked':''} onchange="updateOrgDriversCount('${prefix}')">${avatar(d,'avatar')}<div style="overflow:hidden;text-overflow:ellipsis;flex:1"><b>${esc(d.name)}</b><div class="muted" style="font-size:10px">${esc(d.team||'Sin equipo')}${d.number?' · #'+esc(d.number):''}</div></div></label>`;
+  }).join(''):'<span class="muted small">No hay pilotos registrados todavía.</span>';
+  updateOrgDriversCount(prefix);
+}
+
+function updateOrgDriversCount(prefix){
+  const cbName=prefix==='edit'?'editOrgDriverCheck':'newOrgDriverCheck';
+  const countEl=document.getElementById(prefix==='edit'?'editOrgDriversCount':'newOrgDriversCount');
+  if(!countEl)return;
+  const n=document.querySelectorAll(`input[name="${cbName}"]:checked`).length;
+  countEl.textContent=`(${n} seleccionado${n===1?'':'s'})`;
+}
+
+function toggleAllOrgDrivers(prefix, checked){
+  const listEl=document.getElementById(prefix==='edit'?'editOrgDriversList':'newOrgDriversList');
+  if(!listEl)return;
+  const cbName=prefix==='edit'?'editOrgDriverCheck':'newOrgDriverCheck';
+  listEl.querySelectorAll(`label.orgDriverCheckItem:not(.hidden) input[name="${cbName}"]`).forEach(cb=>{cb.checked=checked;});
+  updateOrgDriversCount(prefix);
+}
+
+function filterOrgDriversList(prefix, query){
+  const q=String(query||'').trim().toLowerCase();
+  const listEl=document.getElementById(prefix==='edit'?'editOrgDriversList':'newOrgDriversList');
+  if(!listEl)return;
+  listEl.querySelectorAll('label.orgDriverCheckItem').forEach(lbl=>{
+    const hay=lbl.dataset.driverSearch||'';
+    lbl.classList.toggle('hidden',Boolean(q)&&!hay.includes(q));
+  });
+}
+
 function renderAdminOrganizations(){
   if(!OrgLib)return;
   const discChecks=document.getElementById('newOrgDisciplinesCheckboxes');
@@ -4374,6 +4417,7 @@ function renderAdminOrganizations(){
     const prev=new Set([...discChecks.querySelectorAll('input:checked')].map(i=>i.value));
     discChecks.innerHTML=allDiscs.map((d,idx)=>`<label class="newsCatCheckItem" style="--cat-color:${esc(d.color||'#E60012')}"><input type="checkbox" name="newOrgDisciplineCheck" value="${esc(d.id)}" ${(prev.size?prev.has(d.id):idx===0)?'checked':''}> ${esc(d.icon||'🏁')} ${esc(d.name)}</label>`).join('');
   }
+  renderOrgDriversChecklist('new');
   const discList=document.getElementById('adminDisciplinesList');
   if(discList){
     discList.innerHTML=allDiscs.map(d=>`<span class="disciplineBadge" style="--disc-color:${esc(d.color||'#164FDB')}">${esc(d.icon||'🏁')} ${esc(d.name)} <small>(peso ${d.difficultyWeight})</small></span>`).join('');
@@ -4434,9 +4478,10 @@ async function addOrganization(){
   const description=document.getElementById('newOrgDesc')?.value.trim()||'';
   const admins=document.getElementById('newOrgAdmins')?.value.trim()||'';
   const disciplines=[...document.querySelectorAll('input[name="newOrgDisciplineCheck"]:checked')].map(el=>el.value);
+  const selectedDriverIds=[...document.querySelectorAll('input[name="newOrgDriverCheck"]:checked')].map(el=>el.value);
   const logoFile=document.getElementById('newOrgLogoFile')?.files?.[0];
   const logo=logoFile?await fileToDataURL(logoFile):'';
-  const rawClasses=(document.getElementById('newOrgClasses')?.value||'').split(',').map(s=>s.trim()).filter(Boolean);
+  const rawClasses=(document.getElementById('newOrgClasses')?.value||'').split(/[,&]+/).map(s=>s.trim()).filter(Boolean);
   const palette=['#E60012','#a855f7','#164FDB','#0EA5E9','#10B981','#F59E0B'];
   const defaultClasses=rawClasses.length>=2?rawClasses.map((nm,i)=>({
     id:MulticlassLib?MulticlassLib.normalizeClassId(nm):nm.toUpperCase(),
@@ -4448,18 +4493,32 @@ async function addOrganization(){
   const validation=OrgLib.validateOrganizationInput(db,{name,acronym,country,description,logo,disciplines,admins,defaultClasses});
   if(!validation.ok)return alert(validation.error);
   const prevOrgs=JSON.parse(JSON.stringify(db.organizations||[]));
+  const prevDriverOrgs=new Map((db.drivers||[]).map(d=>[d.id,Array.isArray(d.organizationIds)?[...d.organizationIds]:null]));
   if(!Array.isArray(db.organizations))db.organizations=[];
   db.organizations.push(validation.data);
+  const newOrgId=validation.data.id;
+  selectedDriverIds.forEach(did=>{
+    const d=driver(did);
+    if(d){
+      const base=Array.isArray(d.organizationIds)&&d.organizationIds.length?d.organizationIds:[OrgLib.DEFAULT_ORG_ID];
+      d.organizationIds=[...new Set([...base,newOrgId])];
+    }
+  });
   const saved=await save();
   if(!saved){
     db.organizations=prevOrgs;
+    (db.drivers||[]).forEach(d=>{
+      const old=prevDriverOrgs.get(d.id);
+      if(old)d.organizationIds=old;
+    });
     cacheCurrentDb('rollback-org');
     render();
     return;
   }
-  ['newOrgName','newOrgAcronym','newOrgCountry','newOrgDesc','newOrgAdmins','newOrgClasses','newOrgLogoFile'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  ['newOrgName','newOrgAcronym','newOrgCountry','newOrgDesc','newOrgAdmins','newOrgClasses','newOrgLogoFile','newOrgDriverSearch'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  document.querySelectorAll('input[name="newOrgDriverCheck"]').forEach(cb=>{cb.checked=false;});
   render();
-  alert(`Organización "${validation.data.name}" creada y registrada en RACECORE.`);
+  alert(`Organización "${validation.data.name}" creada y registrada en RACECORE con ${selectedDriverIds.length} piloto${selectedDriverIds.length===1?'':'s'} asignado${selectedDriverIds.length===1?'':'s'}.`);
 }
 
 function editOrganizationModal(id){
@@ -4468,6 +4527,7 @@ function editOrganizationModal(id){
   if(!org)return;
   const allDiscs=db.disciplines||OrgLib.DEFAULT_DISCIPLINES;
   const selDiscs=new Set(org.disciplines||['miniz']);
+  const currentMembers=new Set(OrgLib.getOrganizationDrivers(db,org.id).map(d=>d.id));
   openModal(`
     <button class="close" onclick="closeModal()">×</button>
     <div class="eyebrow">RACECORE · Organización</div>
@@ -4489,6 +4549,20 @@ function editOrganizationModal(id){
       <div class="small muted" style="font-weight:800;margin-bottom:6px">Disciplinas deportivas habilitadas:</div>
       <div class="newsCatCheckGrid">${allDiscs.map(d=>`<label class="newsCatCheckItem" style="--cat-color:${esc(d.color||'#E60012')}"><input type="checkbox" name="editOrgDiscCheck" value="${esc(d.id)}" ${selDiscs.has(d.id)?'checked':''}> ${esc(d.icon||'🏁')} ${esc(d.name)}</label>`).join('')}</div>
     </div>
+    <div class="initialDriversContainer" style="margin-top:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+        <div>
+          <span style="font-size:13px;font-weight:800">👥 Pilotos participantes de ${esc(org.name)} <span id="editOrgDriversCount" class="muted small">(${currentMembers.size} seleccionados)</span></span>
+          <div class="muted small">Marca los pilotos registrados (incluidos los de Mini-Z) que participan en esta organización.</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn secondary" style="padding:4px 8px;font-size:11px" onclick="toggleAllOrgDrivers('edit',true)">Marcar todos</button>
+          <button type="button" class="btn secondary" style="padding:4px 8px;font-size:11px" onclick="toggleAllOrgDrivers('edit',false)">Desmarcar todos</button>
+        </div>
+      </div>
+      <input id="editOrgDriverSearch" class="search" style="max-width:100%;margin-bottom:8px" placeholder="Buscar piloto por nombre o equipo..." oninput="filterOrgDriversList('edit',this.value)">
+      <div id="editOrgDriversList" class="initialDriversList"></div>
+    </div>
     <div style="margin-top:10px">
       <label class="filePicker">📷 Cambiar logotipo oficial<input id="editOrgLogoFile" type="file" accept="image/*"></label>
     </div>
@@ -4497,6 +4571,7 @@ function editOrganizationModal(id){
       <button type="button" class="btn" onclick="updateOrganizationFromForm('${esc(org.id)}')">💾 Guardar organización</button>
     </div>
   `);
+  renderOrgDriversChecklist('edit',currentMembers);
 }
 
 async function updateOrganizationFromForm(id){
@@ -4509,27 +4584,42 @@ async function updateOrganizationFromForm(id){
   const description=document.getElementById('editOrgDesc')?.value.trim()||'';
   const admins=document.getElementById('editOrgAdmins')?.value.trim()||'';
   const disciplines=[...document.querySelectorAll('input[name="editOrgDiscCheck"]:checked')].map(el=>el.value);
+  const selectedDriverSet=new Set([...document.querySelectorAll('input[name="editOrgDriverCheck"]:checked')].map(el=>el.value));
   const logoFile=document.getElementById('editOrgLogoFile')?.files?.[0];
   const logo=logoFile?await fileToDataURL(logoFile):(org.logo||'');
   const validation=OrgLib.validateOrganizationInput(db,{name,acronym,country,description,logo,disciplines,admins,defaultClasses:org.defaultClasses,difficultyMultiplier:org.difficultyMultiplier},id);
   if(!validation.ok)return alert(validation.error);
   const prev=JSON.parse(JSON.stringify(org));
+  const prevDriverOrgs=new Map((db.drivers||[]).map(d=>[d.id,Array.isArray(d.organizationIds)?[...d.organizationIds]:null]));
   Object.assign(org,validation.data);
+  (db.drivers||[]).forEach(d=>{
+    const base=Array.isArray(d.organizationIds)&&d.organizationIds.length?d.organizationIds:[OrgLib.DEFAULT_ORG_ID];
+    if(selectedDriverSet.has(d.id)){
+      d.organizationIds=[...new Set([...base,org.id])];
+    }else if(base.includes(org.id)){
+      const filtered=base.filter(oid=>oid!==org.id);
+      d.organizationIds=filtered.length?filtered:[OrgLib.DEFAULT_ORG_ID];
+    }
+  });
   const saved=await save();
   if(!saved){
     Object.assign(org,prev);
+    (db.drivers||[]).forEach(d=>{
+      const old=prevDriverOrgs.get(d.id);
+      if(old)d.organizationIds=old;
+    });
     cacheCurrentDb('rollback-org');
     render();
     return;
   }
   closeModal();
   render();
-  alert(`Organización "${org.name}" actualizada correctamente.`);
+  alert(`Organización "${org.name}" actualizada correctamente (${selectedDriverSet.size} piloto${selectedDriverSet.size===1?'':'s'} asignado${selectedDriverSet.size===1?'':'s'}).`);
 }
 
 async function deleteOrganization(id){
   if(!isAdmin||!OrgLib)return alert('Debes iniciar sesión como administrador.');
-  if(id===OrgLib.DEFAULT_ORG_ID)return alert('MiniZRD es la organización histórica base y no puede eliminarse.');
+  if(id===OrgLib.DEFAULT_ORG_ID)return alert('RACE GLOBAL es la organización oficial base y no puede eliminarse.');
   const org=(db.organizations||[]).find(o=>o.id===id);
   if(!org)return;
   const sCount=OrgLib.getOrganizationSeasons(db,id,true).length;

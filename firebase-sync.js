@@ -32,6 +32,8 @@
       const after=Array.isArray(snapshot?.[collection])?snapshot[collection]:[];
       const afterKeys=new Set(after.map(entityKey));
       before.forEach((item,index)=>{
+        // Allow automatic cleanup of legacy auto-seeded unused placeholder disciplines while protecting miniz and all admin-created disciplines
+        if(collection==='disciplines'&&item&&typeof item==='object'&&item.builtin&&!item.custom&&item.id!=='miniz')return;
         const key=entityKey(item,index);
         if(!afterKeys.has(key))missing.push(`${collection}/${key}`);
       });
