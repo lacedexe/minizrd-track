@@ -4422,8 +4422,10 @@ nav#nav button.active::after{
   box-shadow:var(--shadow-sm);
 }
 .tableWrap table,.standingsTable,.podiumTable,.winnersTable,.adminChampTable{
-  background:#FFFFFF;
-  color:var(--text);
+  background:#FFFFFF !important;
+  color:var(--text) !important;
+  border-collapse:collapse !important;
+  border-spacing:0 !important;
 }
 .tableWrap thead th,.standingsTable thead th,.podiumTable thead th,.winnersTable thead th,.adminChampTable thead th{
   background:var(--navy) !important;
@@ -4433,18 +4435,37 @@ nav#nav button.active::after{
   font-weight:700;
   letter-spacing:.75px;
   text-transform:uppercase;
-  border-bottom:3px solid var(--red);
+  border-bottom:3px solid var(--red) !important;
   padding:13px 14px;
 }
-.tableWrap tbody tr:nth-child(even),.standingsTable tbody tr:nth-child(even){
-  background:var(--panel2);
+.tableWrap tbody tr,.standingsTable tbody tr,.podiumTable tbody tr,.winnersTable tbody tr,.adminChampTable tbody tr{
+  background:#FFFFFF !important;
+  color:var(--text) !important;
+  border-radius:0 !important;
+  box-shadow:none !important;
+  transform:none !important;
 }
-.tableWrap tbody tr:hover,.standingsTable tbody tr:hover{
-  background:rgba(22,79,219,.06) !important;
+.tableWrap tbody tr:nth-child(even),.standingsTable tbody tr:nth-child(even),.podiumTable tbody tr:nth-child(even),.winnersTable tbody tr:nth-child(even),.adminChampTable tbody tr:nth-child(even){
+  background:#F5F7FB !important;
 }
-.tableWrap td,.standingsTable td{
-  border-bottom:1px solid #E5EBF3;
-  color:var(--text);
+.tableWrap tbody tr:hover,.standingsTable tbody tr:hover,.podiumTable tbody tr:hover,.winnersTable tbody tr:hover,.adminChampTable tbody tr:hover{
+  background:#E9F0FF !important;
+  transform:none !important;
+  box-shadow:none !important;
+}
+.tableWrap td,.standingsTable td,.podiumTable td,.winnersTable td,.adminChampTable td{
+  border-bottom:1px solid #E5EBF3 !important;
+  color:var(--text) !important;
+  border-radius:0 !important;
+}
+.podiumTableWrap{
+  background:#FFFFFF !important;
+  border:1px solid var(--border) !important;
+  border-radius:12px;
+}
+.podiumTablePos{
+  color:var(--navy) !important;
+  font-weight:900;
 }
 .standingsPos{
   background:#EDF1F7;
@@ -4478,21 +4499,122 @@ nav#nav button.active::after{
 .standingsPts.leader{
   color:var(--red) !important;
 }
-.standingsNum,.standingsDriverName,.teamStandingsName{
-  color:var(--navy);
+.standingsNum,.standingsDriverName,.teamStandingsName,.teamCellName{
+  color:var(--navy) !important;
   font-weight:800;
 }
 .standingsDriverCountry,.teamStandingsCountry,.rankTop{
-  color:var(--muted);
+  color:var(--muted) !important;
 }
 .teamPillMini{
-  background:#F4F7FB;
-  border:1px solid var(--border);
-  color:var(--navy);
+  background:#F4F7FB !important;
+  border:1px solid #D5DCE7 !important;
+  color:var(--navy) !important;
+  padding:4px 10px 4px 6px;
+  border-radius:8px;
 }
 .teamPillMini:hover{
-  border-color:var(--electric);
-  color:var(--electric);
+  border-color:var(--electric) !important;
+  color:var(--electric) !important;
+  background:#EAF1FF !important;
+}
+.teamMiniLogo{
+  filter:none !important;
+}
+.teamMiniLogo.fallback{
+  background:var(--navy) !important;
+  color:#FFFFFF !important;
+  border-color:var(--navy) !important;
+}
+/* High-contrast category badges on light surfaces */
+.catBadge.dynamicCatBadge{
+  background:color-mix(in srgb, var(--cat-color,#164FDB) 14%, #FFFFFF) !important;
+  color:color-mix(in srgb, var(--cat-color,#164FDB) 68%, #0C1831) !important;
+  border:1px solid color-mix(in srgb, var(--cat-color,#164FDB) 48%, transparent) !important;
+  font-weight:800;
+}
+/* Forecast, Rivalry, Competitive Categories, Best Duo & Records — Light APEX Contrast */
+.forecastEmpty,.forecastRanking,.forecastPoleCard,.forecastTeamsSection,.compCard,.bestDuoCard,.rivalryTableWrap{
+  background:#FFFFFF !important;
+  border:1px solid var(--border) !important;
+  color:var(--text) !important;
+  box-shadow:var(--shadow-sm);
+}
+.forecastTeamCard{
+  background:#F8FAFC !important;
+  border:1px solid var(--border) !important;
+  color:var(--text) !important;
+}
+.forecastTeamCard.leader{
+  background:var(--gold-soft) !important;
+  border-color:rgba(182,106,19,.45) !important;
+}
+.forecastTeamName,.forecastDriverInfo > b,.forecastTitleRow h3,.compCard h3,.bestDuoCard > b{
+  color:var(--navy) !important;
+}
+.forecastDriverRow,.forecastTeamBody,.forecastTitleRow{
+  border-color:#E5EBF3 !important;
+}
+.forecastDriverTag{
+  background:#E8EEF7 !important;
+  color:var(--navy) !important;
+}
+.forecastTeamTotalBadge{
+  background:rgba(230,0,18,.1) !important;
+  border-color:rgba(230,0,18,.28) !important;
+}
+.forecastTeamTotalBadge b{
+  color:var(--red) !important;
+}
+.forecastTeamCard.leader .forecastTeamTotalBadge{
+  background:rgba(182,106,19,.14) !important;
+  border-color:rgba(182,106,19,.38) !important;
+}
+.forecastTeamCard.leader .forecastTeamTotalBadge span,
+.forecastTeamCard.leader .forecastTeamTotalBadge b,
+.forecastTeamCard.leader .forecastTeamRank,
+.forecastTeamCard.leader .forecastTeamFooter b{
+  color:var(--gold) !important;
+}
+.forecastLevel b{
+  color:#0F9D58 !important;
+}
+.forecastTeamRow.poleRow{
+  background:var(--gold-soft) !important;
+  color:var(--gold) !important;
+  border-color:rgba(182,106,19,.32) !important;
+}
+.forecastTeamRow.poleRow small{
+  color:var(--muted) !important;
+}
+.rivalryTable{
+  background:#FFFFFF !important;
+  color:var(--text) !important;
+}
+.rivalryTable th{
+  background:var(--navy) !important;
+  color:#FFFFFF !important;
+}
+.rivalryTable td{
+  color:var(--text) !important;
+  border-bottom:1px solid #E5EBF3 !important;
+}
+.rivalryTable tr:hover{
+  background:#F0F5FF !important;
+}
+.compMetricItem,.compSummaryQuote,.compTopDriver{
+  background:#F6F8FB !important;
+  border-color:var(--border) !important;
+  color:var(--navy) !important;
+}
+.poleForecast{
+  background:#ECFDF5 !important;
+  border-color:#6EE7B7 !important;
+  color:var(--navy) !important;
+}
+.trackFallback{
+  background:var(--navy) !important;
+  color:#FFFFFF !important;
 }
 .champProbabilityButton{
   background:#F6F8FB;
