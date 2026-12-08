@@ -3795,7 +3795,7 @@ body.is-boot-loading{
 
 body{
   font-family:var(--font-sans);
-  background:var(--bg);
+  background:radial-gradient(ellipse at 100% 0%,#dce6fa 0%,transparent 42%),var(--bg);
   color:var(--text);
   -webkit-font-smoothing:antialiased;
   line-height:1.45;
@@ -3803,11 +3803,15 @@ body{
 h1,h2,h3,.pageTitle h1,.chartTitle,.latestEventTitle,.seasonHistoryTitle{
   font-family:var(--font-display);
   color:var(--text);
-  letter-spacing:-0.02em;
+  letter-spacing:-0.025em;
 }
 main.shell{
-  padding:26px 22px 72px;
+  max-width:1510px;
+  padding:30px 26px 72px;
   animation:rcFadeIn .22s ease;
+}
+header .shell, .seasonbar .shell, .rcFooter .shell{
+  max-width:1510px;
 }
 @keyframes rcFadeIn{from{opacity:.86;transform:translateY(4px)}to{opacity:1;transform:none}}
 
@@ -4037,55 +4041,73 @@ nav#nav button.active::after{
   border:1px solid color-mix(in srgb, var(--disc-color,#164FDB) 32%, transparent);
 }
 
-/* --- Typography, Headings, Dividers --- */
+/* --- Typography, Headings, Dividers (Exact Apex Editorial Accent Bar) --- */
 .eyebrow{
   font-size:11px;
-  letter-spacing:1.5px;
+  letter-spacing:2px;
   text-transform:uppercase;
   color:var(--red);
   font-weight:900;
 }
-.pageTitle h1{
-  font-size:36px;
+.pageTitle h1,.newsPortalHead h1{
+  font-size:clamp(32px,3.6vw,50px);
   font-weight:900;
   color:var(--navy);
-  line-height:1.05;
+  line-height:1.04;
+  letter-spacing:-1.6px;
+}
+.pageTitle h1::after,.newsPortalHead h1::after{
+  content:'';
+  display:block;
+  width:46px;
+  height:4px;
+  background:var(--orange);
+  margin:12px 0 8px;
+  border-radius:1px;
 }
 .pageTitle h2{
   color:var(--navy);
 }
 .accentLine{
   height:3px;
-  background:linear-gradient(90deg,var(--red) 0%,var(--orange) 38%,var(--electric) 72%,transparent 100%);
+  background:linear-gradient(90deg,var(--orange) 0%,var(--red) 32%,var(--electric) 68%,transparent 100%);
   border-radius:999px;
   margin:14px 0 22px;
 }
 .muted{color:var(--muted)}
 .subtle{color:#64748B}
 
-/* --- Cards, Buttons, Pills --- */
+/* --- Cards, Buttons, Pills (Exact Apex Metric & Panel Geometry) --- */
 .card{
   background:var(--panel);
-  border:1px solid var(--border);
-  border-radius:14px;
+  border:1px solid #d7deea;
+  border-radius:12px;
   padding:18px;
-  box-shadow:var(--shadow-sm);
+  box-shadow:0 4px 18px rgba(25,47,87,.065);
   color:var(--text);
   transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease;
 }
 .card:hover{
-  box-shadow:var(--shadow);
+  box-shadow:0 10px 26px rgba(16,36,71,.11);
 }
 .statCard{
   position:relative;
   overflow:hidden;
-  border-top:3px solid var(--navy);
-}
-.statCard:nth-child(odd){
-  border-top-color:var(--red);
+  border-top:3px solid var(--red);
 }
 .statCard:nth-child(even){
   border-top-color:var(--electric);
+}
+.statCard::after{
+  content:'';
+  width:72px;
+  height:92px;
+  position:absolute;
+  right:-34px;
+  top:-28px;
+  transform:skew(-20deg);
+  background:rgba(22,79,219,.045);
+  pointer-events:none;
 }
 .statLabel{
   color:var(--muted);
@@ -4096,9 +4118,10 @@ nav#nav button.active::after{
 }
 .statValue{
   font-family:var(--font-display);
-  font-size:28px;
+  font-size:30px;
   font-weight:900;
-  color:var(--navy);
+  color:#142b5b;
+  letter-spacing:-0.8px;
 }
 .btn{
   border:1px solid transparent;
@@ -4218,13 +4241,25 @@ nav#nav button.active::after{
   box-shadow:0 0 0 4px rgba(230,0,18,.18);
 }
 .newsFeature{
-  border:1px solid rgba(12,24,49,.16);
-  border-radius:18px;
-  box-shadow:var(--shadow-lg);
-  background:var(--navy);
+  position:relative;
+  border:0;
+  border-radius:12px;
+  box-shadow:0 10px 26px rgba(16,36,71,.18);
+  background:#10203a;
+  overflow:hidden;
+}
+.newsFeature::after{
+  content:'';
+  position:absolute;
+  top:0;
+  left:0;
+  height:5px;
+  width:100%;
+  background:linear-gradient(90deg,#ff7136 0 13%,#E60012 13% 39%,transparent 39%);
+  z-index:4;
 }
 .newsFeatureShade{
-  background:linear-gradient(180deg,rgba(12,24,49,.08) 0%,rgba(12,24,49,.62) 52%,rgba(8,13,22,.94) 100%) !important;
+  background:linear-gradient(90deg,#101d34 3%,#101d34ed 36%,#101d3433 82%),linear-gradient(0deg,#101d34 0%,transparent 55%) !important;
 }
 .newsFeatureContent h2{
   color:#FFFFFF;
@@ -4701,37 +4736,57 @@ nav#nav button.active::after{
 .teamHallCard h3{margin:0 0 3px;color:var(--navy);}
 .teamHallCard span{font-size:13px;color:var(--muted);}
 
-/* --- 8. Pilotos --- */
+/* --- 8. Pilotos (Apex 3-Column Editorial Driver Cards) --- */
+.driverListPublic{
+  display:grid !important;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:16px;
+}
 .driverCard{
   background:#FFFFFF;
-  border:1px solid var(--border);
-  border-left:4px solid var(--navy);
+  border:1px solid #d7deea;
+  border-left:4px solid var(--red);
+  border-radius:12px;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
 }
 .driverCard:hover{
-  border-left-color:var(--red);
+  border-left-color:var(--electric);
+  transform:translateY(-2px);
 }
 .driverCard .number{
   font-family:var(--font-display);
-  font-size:44px;
+  font-size:46px;
   font-weight:900;
-  color:rgba(12,24,49,.07);
+  letter-spacing:-2px;
+  color:#d7e1f2;
+  right:16px;
+  top:10px;
 }
 .driverPhoto,.avatar{
-  background:#E2E8F0;
+  background:#dfe7f4;
   border:2px solid #FFFFFF;
   box-shadow:0 3px 10px rgba(12,24,49,.12);
+  object-position:top;
+}
+.driverPhoto{
+  width:72px;
+  height:78px;
+  border-radius:8px;
 }
 .avatarFallback,.driverPhotoFallback{
   background:var(--navy);
   color:#FFFFFF;
 }
 .miniStat{
-  background:#F6F8FB;
-  border:1px solid #E5EBF3;
+  background:#F5F7FB;
+  border:1px solid #E2E8F2;
+  border-radius:8px;
 }
 .miniStat b{
   font-family:var(--font-display);
-  color:var(--navy);
+  color:#142b5b;
 }
 .driverOrgCareerRow{
   display:flex;
@@ -4745,15 +4800,22 @@ nav#nav button.active::after{
   border:1px solid var(--border);
 }
 
-/* --- 9. Equipos --- */
+/* --- 9. Equipos (Apex Constructor Tiles with Dark Logo Stage) --- */
+.teamsGrid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(300px,1fr));
+  gap:18px;
+}
 .teamCard{
   background:#FFFFFF !important;
-  border:1px solid var(--border) !important;
-  border-radius:16px !important;
-  box-shadow:var(--shadow-sm);
+  border:1px solid #d7deea !important;
+  border-top:3px solid var(--navy) !important;
+  border-radius:12px !important;
+  box-shadow:0 4px 18px rgba(25,47,87,.065);
   color:var(--text);
 }
 .teamCard:hover{
+  border-top-color:var(--red) !important;
   border-color:var(--electric) !important;
   box-shadow:var(--shadow);
   transform:translateY(-2px);
@@ -4761,8 +4823,11 @@ nav#nav button.active::after{
 .teamCardName{color:var(--navy) !important;}
 .teamCardCountry{color:var(--muted) !important;}
 .teamLogo,.teamHeroLogo{
-  background:#F8FAFC !important;
-  border:1px solid var(--border) !important;
+  background:#101a2b !important;
+  border:1px solid #1e2e4a !important;
+  border-radius:8px !important;
+  padding:8px !important;
+  object-fit:contain !important;
 }
 .teamLogoFallback,.teamHeroLogo.fallback{
   background:var(--navy) !important;
@@ -4859,21 +4924,29 @@ nav#nav button.active::after{
   color:var(--electric);
 }
 
-/* --- 11. Pistas --- */
-.trackCardPhoto{
+/* --- 11. Pistas (Apex Panoramic Cover Tiles) --- */
+#tracksPublic,#seasonsPublic{
+  grid-template-columns:repeat(auto-fill,minmax(310px,1fr));
+  gap:18px;
+}
+.trackCardPhoto,.seasonCoverImage{
   width:100%;
-  height:170px;
+  aspect-ratio:2.05;
+  height:auto;
+  max-height:185px;
   object-fit:cover;
-  border-radius:12px;
+  border-radius:10px;
+  border-bottom:3px solid var(--red);
   margin-bottom:12px;
   display:block;
 }
 .trackCardPhotoFallback{
   width:100%;
-  height:170px;
+  aspect-ratio:2.05;
   background:linear-gradient(135deg,#0C1831,#1D3568);
   color:#FFFFFF;
-  border-radius:12px;
+  border-radius:10px;
+  border-bottom:3px solid var(--red);
   margin-bottom:12px;
   display:flex;
   align-items:center;
@@ -5223,12 +5296,17 @@ nav#nav button.active::after{
 }
 
 /* --- Responsive Polish (Desktop, Laptop, Tablet, Mobile, Ultrawide) --- */
+@media(max-width:1100px){
+  .driverListPublic{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
 @media(max-width:960px){
   .brandTagline{display:none;}
   .seasonBarDivider{display:none;}
   nav#nav button{padding:18px 9px;font-size:13px;}
 }
 @media(max-width:720px){
+  .driverListPublic{grid-template-columns:1fr;}
+  .teamsGrid{grid-template-columns:1fr;}
   .menuBtn{
     display:block;
     background:transparent;
