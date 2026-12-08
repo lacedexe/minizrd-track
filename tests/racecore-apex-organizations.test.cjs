@@ -78,11 +78,20 @@ test('4, 5 & 10. Non-destructive migration preserves 100% of MiniZRD data as fir
   assert.equal(legacyDb.organizations[0].builtin, true);
   assert.equal(legacyDb.activeOrganization, 'org_minizrd');
 
-  // 9 motorsport disciplines are registered
-  assert.ok(legacyDb.disciplines.length >= 9);
-  for (const discId of ['circuit', 'karting', 'simracing', 'miniz', 'rc', 'rally', 'drift', 'drag', 'endurance']) {
-    assert.ok(legacyDb.disciplines.some(d => d.id === discId), `Expected discipline ${discId}`);
-  }
+  // Only real registered discipline (Mini-Z) exists by default — NO uncreated disciplines like Karting/Rally/Drift until Admin creates them!
+  assert.deepEqual(legacyDb.disciplines.map(d => d.id), ['miniz']);
+
+  // Any previously auto-seeded unused placeholder disciplines are cleaned automatically
+  legacyDb.disciplines.push({ id: 'karting', name: 'Karting', builtin: true });
+  OrgLib.ensureOrganizationsMigration(legacyDb);
+  assert.deepEqual(legacyDb.disciplines.map(d => d.id), ['miniz']);
+
+  // Admin-created disciplines ARE preserved
+  const added = OrgLib.validateDisciplineInput(legacyDb, { name: 'Karting', acronym: 'KART', icon: '🏁', color: '#F59E0B', difficultyWeight: 82 });
+  assert.equal(added.ok, true);
+  legacyDb.disciplines.push(added.data);
+  OrgLib.ensureOrganizationsMigration(legacyDb);
+  assert.ok(legacyDb.disciplines.some(d => d.name === 'Karting' && d.custom === true));
 
   // Zero data lost; all existing MiniZRD entities are non-destructively linked to org_minizrd
   assert.equal(legacyDb.seasons[0].organizationId, 'org_minizrd');
@@ -113,6 +122,10 @@ test('5 & 6. Multiple organizations keep championships isolated while a single d
       { id: 'tr2', name: 'Kartódromo', organizationId: 'org_karting' }
     ],
     teams: [],
+    disciplines: [
+      { id: 'miniz', name: 'Mini-Z', acronym: 'MINI-Z', icon: '⚡', color: '#0EA5E9', difficultyWeight: 85, builtin: true },
+      { id: 'karting', name: 'Karting', acronym: 'KARTING', icon: '🏁', color: '#F59E0B', difficultyWeight: 82, custom: true }
+    ],
     organizations: [
       { ...OrgLib.DEFAULT_MINIZRD_ORG },
       { id: 'org_karting', name: 'Karting RD', acronym: 'KRD', disciplines: ['karting'], defaultDiscipline: 'karting', country: 'RD' }

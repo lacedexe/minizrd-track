@@ -1762,17 +1762,23 @@ function renderRankScopeBar(){
   const bar=document.getElementById('rankScopeBar');
   if(!bar)return;
   const org=activeOrganization();
-  const discs=db.disciplines||(OrgLib?OrgLib.DEFAULT_DISCIPLINES:[]);
+  const orgs=Array.isArray(db.organizations)?db.organizations:[];
+  const discs=(Array.isArray(db.disciplines)&&db.disciplines.length)?db.disciplines:(OrgLib?OrgLib.DEFAULT_DISCIPLINES:[]);
   const classes=getAvailableMulticlassIds();
+  const hasMultipleOrgs=orgs.length>1;
+  const hasMultipleDiscs=discs.length>1;
+  if(currentRankScope==='discipline'&&!hasMultipleDiscs)currentRankScope='org';
+  if(currentRankScope==='global'&&!hasMultipleOrgs)currentRankScope='org';
+  if(!discs.some(d=>d.id===currentRankDiscipline)&&discs.length)currentRankDiscipline=discs[0].id;
   if(!classes.some(c=>c.id===currentRankClass)&&classes.length)currentRankClass=classes[0].id;
   bar.innerHTML=`
     <div class="rankScopePills">
       <button type="button" class="rankScopeBtn ${currentRankScope==='org'?'active':''}" onclick="setRankScope('org')">🏢 ${esc(org?org.name:'Organización')}</button>
-      <button type="button" class="rankScopeBtn ${currentRankScope==='global'?'active':''}" onclick="setRankScope('global')">🌐 RACECORE Global</button>
-      <button type="button" class="rankScopeBtn ${currentRankScope==='discipline'?'active':''}" onclick="setRankScope('discipline')">🏁 Por Disciplina</button>
+      ${hasMultipleOrgs?`<button type="button" class="rankScopeBtn ${currentRankScope==='global'?'active':''}" onclick="setRankScope('global')">🌐 RACECORE Global</button>`:''}
+      ${hasMultipleDiscs?`<button type="button" class="rankScopeBtn ${currentRankScope==='discipline'?'active':''}" onclick="setRankScope('discipline')">🏁 Por Disciplina</button>`:''}
       <button type="button" class="rankScopeBtn ${currentRankScope==='class'?'active':''}" onclick="setRankScope('class')">🎯 Por Clase Competitiva</button>
     </div>
-    ${currentRankScope==='discipline'?`<div class="rankSubSelectWrap"><span class="small muted">Disciplina:</span><select class="rankSubSelect" onchange="setRankDiscipline(this.value)">${discs.map(d=>`<option value="${esc(d.id)}" ${d.id===currentRankDiscipline?'selected':''}>${esc(d.icon||'🏁')} ${esc(d.name)}</option>`).join('')}</select></div>`:''}
+    ${currentRankScope==='discipline'&&hasMultipleDiscs?`<div class="rankSubSelectWrap"><span class="small muted">Disciplina:</span><select class="rankSubSelect" onchange="setRankDiscipline(this.value)">${discs.map(d=>`<option value="${esc(d.id)}" ${d.id===currentRankDiscipline?'selected':''}>${esc(d.icon||'🏁')} ${esc(d.name)}</option>`).join('')}</select></div>`:''}
     ${currentRankScope==='class'?`<div class="rankSubSelectWrap"><span class="small muted">Clase competitiva:</span><select class="rankSubSelect" onchange="setRankClass(this.value)">${classes.map(c=>`<option value="${esc(c.id)}" ${c.id===currentRankClass?'selected':''}>${esc(c.acronym)} (${esc(c.name)})</option>`).join('')}</select></div>`:''}
   `;
 }

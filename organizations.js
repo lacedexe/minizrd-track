@@ -6,17 +6,15 @@
   const DEFAULT_ORG_ID = 'org_minizrd';
   const ALL_ORGS_ID = 'ALL';
 
+  // Only real existing discipline by default (Mini-Z for MiniZRD).
+  // Any additional discipline (Karting, Simracing, Circuito, Rally, etc.) is ONLY added when created by Admin.
   const DEFAULT_DISCIPLINES = [
-    { id: 'circuit', name: 'Automovilismo de circuito', acronym: 'CIRCUITO', icon: '🏎️', color: '#E60012', difficultyWeight: 95, builtin: true },
-    { id: 'karting', name: 'Karting', acronym: 'KARTING', icon: '🏁', color: '#F59E0B', difficultyWeight: 82, builtin: true },
-    { id: 'simracing', name: 'Simracing', acronym: 'SIMRACING', icon: '🎮', color: '#164FDB', difficultyWeight: 80, builtin: true },
-    { id: 'miniz', name: 'Mini-Z', acronym: 'MINI-Z', icon: '⚡', color: '#0EA5E9', difficultyWeight: 85, builtin: true },
-    { id: 'rc', name: 'Automodelismo RC', acronym: 'RC', icon: '🔧', color: '#10B981', difficultyWeight: 78, builtin: true },
-    { id: 'rally', name: 'Rally', acronym: 'RALLY', icon: '⛰️', color: '#EA580C', difficultyWeight: 92, builtin: true },
-    { id: 'drift', name: 'Drift', acronym: 'DRIFT', icon: '💨', color: '#8B5CF6', difficultyWeight: 76, builtin: true },
-    { id: 'drag', name: 'Drag Racing', acronym: 'DRAG', icon: '🔥', color: '#DC2626', difficultyWeight: 75, builtin: true },
-    { id: 'endurance', name: 'Resistencia', acronym: 'ENDURANCE', icon: '⏱️', color: '#0891B2', difficultyWeight: 94, builtin: true }
+    { id: 'miniz', name: 'Mini-Z', acronym: 'MINI-Z', icon: '⚡', color: '#0EA5E9', difficultyWeight: 85, builtin: true }
   ];
+
+  const LEGACY_AUTOSEEDED_DISCIPLINE_IDS = new Set([
+    'circuit', 'karting', 'simracing', 'rc', 'rally', 'drift', 'drag', 'endurance'
+  ]);
 
   const DEFAULT_MINIZRD_ORG = {
     id: DEFAULT_ORG_ID,
@@ -51,21 +49,34 @@
   function ensureDisciplinesCatalog(db) {
     if (!db || typeof db !== 'object') return DEFAULT_DISCIPLINES.map(d => ({ ...d }));
     const existing = Array.isArray(db.disciplines) ? db.disciplines : [];
+    const usedIds = new Set();
+    (db.seasons || []).forEach(s => { if (s?.disciplineId) usedIds.add(String(s.disciplineId)); });
+    (db.tracks || []).forEach(t => { if (t?.disciplineId) usedIds.add(String(t.disciplineId)); });
+    (db.organizations || []).forEach(o => {
+      if (o?.defaultDiscipline) usedIds.add(String(o.defaultDiscipline));
+      if (Array.isArray(o?.disciplines)) o.disciplines.forEach(id => { if (id) usedIds.add(String(id)); });
+    });
+
     const byId = new Map();
     DEFAULT_DISCIPLINES.forEach(def => byId.set(def.id, { ...def }));
     existing.forEach(item => {
       if (!item || typeof item !== 'object' || !item.id) return;
-      const base = byId.get(item.id) || {};
-      byId.set(item.id, {
+      const id = String(item.id).trim();
+      // Drop previously auto-seeded placeholder disciplines unless admin created them (custom:true) or they are actively used
+      if (LEGACY_AUTOSEEDED_DISCIPLINE_IDS.has(id) && item.builtin && !item.custom && !usedIds.has(id)) {
+        return;
+      }
+      const base = byId.get(id) || {};
+      byId.set(id, {
         ...base,
         ...item,
-        id: String(item.id).trim(),
-        name: String(item.name || base.name || item.id).trim(),
-        acronym: String(item.acronym || base.acronym || item.name || item.id).trim().toUpperCase().slice(0, 16),
+        id,
+        name: String(item.name || base.name || id).trim(),
+        acronym: String(item.acronym || base.acronym || item.name || id).trim().toUpperCase().slice(0, 16),
         icon: String(item.icon || base.icon || '🏁'),
         color: String(item.color || base.color || '#164FDB'),
         difficultyWeight: Math.max(10, Math.min(100, Number(item.difficultyWeight ?? base.difficultyWeight ?? 80) || 80)),
-        builtin: Boolean(base.builtin || item.builtin)
+        builtin: Boolean(base.builtin)
       });
     });
     db.disciplines = Array.from(byId.values());
@@ -298,7 +309,7 @@
     const logo = String(input?.logo || '').trim();
     const disciplines = Array.isArray(input?.disciplines) && input.disciplines.length
       ? [...new Set(input.disciplines.map(String).filter(Boolean))]
-      : ['circuit'];
+      : ['miniz'];
     const admins = Array.isArray(input?.admins)
       ? input.admins.map(a => String(a).trim()).filter(Boolean)
       : String(input?.admins || '').split(',').map(a => a.trim()).filter(Boolean);
@@ -365,7 +376,8 @@
         icon,
         color,
         difficultyWeight,
-        builtin: false
+        builtin: false,
+        custom: true
       }
     };
   }
