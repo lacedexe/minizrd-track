@@ -10,6 +10,7 @@ const script = fs.readFileSync(path.join(root, 'script.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 const FirebaseSync = require(path.join(root, 'firebase-sync.js'));
 const CategoriesLib = require(path.join(root, 'categories.js'));
+const MulticlassLib = require(path.join(root, 'multiclass.js'));
 
 function extractFn(source, signature) {
   const start = source.indexOf(signature);
@@ -125,6 +126,9 @@ test('toggleArchiveSeason archives, switches activeSeason to next visible season
 
 test('filterArchivedSeasonsList searches archived championships by name, year, category, and champion', () => {
   const code = [
+    extractFn(script, 'function isMulticlassSeason('),
+    extractFn(script, 'function getSeasonClasses('),
+    extractFn(script, 'function seasonHasCategory('),
     extractFn(script, 'function getArchivedSeasons('),
     extractFn(script, 'function filterArchivedSeasonsList(')
   ].join('\n');
@@ -144,12 +148,14 @@ test('filterArchivedSeasonsList searches archived championships by name, year, c
 
   const ctx = {
     db,
+    MulticlassLib,
     seasonsArchivedSearchQuery: '',
     seasonsArchivedCategoryFilter: 'ALL',
     normalizeCategory: (v) => CategoriesLib.normalizeCategoryId(db, v),
     categoryObject: (v) => CategoriesLib.getCategoryById(db, v),
     isSeasonComplete: (id) => Boolean(champions[id]),
-    championOf: (id, type) => champions[id]?.[type] || null
+    championOf: (id, type) => champions[id]?.[type] || null,
+    allChampionsOf: (id) => ({ general: champions[id]?.driver || null, classes: [], team: champions[id]?.team || null })
   };
   vm.createContext(ctx);
   vm.runInContext(code, ctx);

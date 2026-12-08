@@ -6,6 +6,7 @@ const database = firebase.database();
 const dbRef = database.ref('minizrd_data');
 
 const CategoriesLib=window.MiniZRDCategories;
+const MulticlassLib=window.MiniZRDMulticlass;
 let CATEGORIES={
   GT:{key:'GT',id:'GT',name:'GTS',acronym:'GTS',label:'GTS',color:'#f59e0b',description:'Categoría oficial GTS de MiniZRD.',icon:'🏎️',className:'gt',archived:false,order:0},
   GTP:{key:'GTP',id:'GTP',name:'GTP',acronym:'GTP',label:'GTP',color:'#ef4444',description:'Categoría oficial GTP de MiniZRD.',icon:'⚡',className:'gtp',archived:false,order:1},
@@ -19,7 +20,9 @@ function createEmptyDerivedCache(){
   return{
     raceResults:new Map(),
     seasonStats:new Map(),
+    classSeasonStats:new Map(),
     driverStandings:new Map(),
+    classStandings:new Map(),
     teamStandings:new Map(),
     seasonChampions:new Map(),
     participatingCats:new Map(),
@@ -155,6 +158,23 @@ function initDbStructure(){
     if(!s.rounds)s.rounds=8;
     s.archived=Boolean(s.archived);
     s.category=normalizeCategory(s.category||(s.name&&s.name.toUpperCase().includes('GTP')?'GTP':'GT'));
+    s.multiclass=Boolean(s.multiclass);
+    if(s.multiclass){
+      const rawCats=Array.isArray(s.categories)?s.categories:[];
+      const normCats=[];
+      rawCats.forEach(c=>{const id=normalizeCategory(c);if(id&&!normCats.includes(id))normCats.push(id);});
+      if(normCats.length>=2){
+        s.categories=normCats;
+        s.category=normCats[0];
+      }else{
+        s.multiclass=false;
+        s.categories=[s.category];
+      }
+    }else if(!Array.isArray(s.categories)||!s.categories.length){
+      s.categories=[s.category];
+    }
+    if(!s.driverClasses||typeof s.driverClasses!=='object')s.driverClasses={};
+    if(!s.classScoring||typeof s.classScoring!=='object')s.classScoring={};
     if(s.image===undefined)s.image='';
     if(s.rules===undefined)s.rules=s.desc||'';
     if(!Array.isArray(s.schedule))s.schedule=[];
@@ -773,14 +793,59 @@ function esc(x){return cachedMediaUrl(x).replace(/[&<>'"]/g,m=>({'&':'&amp;','<'
 function isSectionVisible(id){let el=document.getElementById(id);return !!el&&!el.classList.contains('hidden')}
 if(typeof window!=='undefined')window.addEventListener('beforeunload',()=>{mediaObjectUrlCache.forEach(url=>URL.revokeObjectURL(url));mediaObjectUrlCache.clear()});
 function emptyStats(){return {points:0,starts:0,wins:0,podiums:0,poles:0,fast:0}}
+function isMulticlassSeason(seasonOrId){
+  const s=typeof seasonOrId==='object'?seasonOrId:db.seasons?.find(x=>x.id===seasonOrId);
+  return MulticlassLib?MulticlassLib.isMulticlassSeason(s,normalizeCategory):false;
+}
+function getSeasonClasses(seasonOrId){
+  const s=typeof seasonOrId==='object'?seasonOrId:db.seasons?.find(x=>x.id===seasonOrId);
+  return MulticlassLib?MulticlassLib.getSeasonClasses(s,normalizeCategory):[normalizeCategory(s?.category||'GT')];
+}
+function seasonHasCategory(seasonOrId,catId){
+  const target=normalizeCategory(catId);
+  return getSeasonClasses(seasonOrId).includes(target);
+}
+function getDriverClassInSeason(driverId,seasonId,explicitClass=null){
+  const s=typeof seasonId==='object'?seasonId:db.seasons?.find(x=>x.id===seasonId);
+  return MulticlassLib
+    ? MulticlassLib.resolveDriverClassInSeason(s,driverId,driver(driverId),explicitClass,normalizeCategory)
+    : normalizeCategory(s?.category||'GT');
+}
+function getSeasonCategoryLabelText(seasonOrId){
+  const s=typeof seasonOrId==='object'?seasonOrId:db.seasons?.find(x=>x.id===seasonOrId);
+  if(!s)return categoryLabel('GT');
+  if(isMulticlassSeason(s)){
+    return `MULTICLASE · ${getSeasonClasses(s).map(c=>categoryLabel(c)).join(' / ')}`;
+  }
+  return categoryLabel(s.category||'GT');
+}
+function getSeasonCategoryBadgesHtml(seasonOrId,opts={}){
+  const s=typeof seasonOrId==='object'?seasonOrId:db.seasons?.find(x=>x.id===seasonOrId);
+  if(!s)return getCategoryBadge('GT',opts);
+  if(isMulticlassSeason(s)){
+    const classes=getSeasonClasses(s);
+    const mcTag=opts.hideMulticlassTag?'':'<span class="multiclassBadge">MULTICLASE</span>';
+    return `${mcTag} ${classes.map(c=>getCategoryBadge(c,opts)).join(' ')}`.trim();
+  }
+  return getCategoryBadge(s.category||'GT',opts);
+}
 function pointsForPosition(position,pole=false,fast=false){let p=Number(db.points[Math.max(0,Number(position)-1)]||0);if(db.pole&&pole)p+=1;if(db.fast&&fast)p+=1;return p}
+function pointsForSeasonPosition(seasonId,position,pole=false,fast=false,classId=null){
+  const s=typeof seasonId==='object'?seasonId:db.seasons?.find(x=>x.id===seasonId);
+  if(!MulticlassLib)return pointsForPosition(position,pole,fast);
+  const scoring=classId
+    ? MulticlassLib.getClassScoringConfig(s,classId,db,normalizeCategory)
+    : MulticlassLib.getGeneralScoringConfig(s,db);
+  return MulticlassLib.pointsForScoring(position,scoring,pole,fast);
+}
 
 function normalizeRaceResults(r){
   if(!r)return[];
   if(r.id&&_derivedCache.raceResults.has(r.id))return _derivedCache.raceResults.get(r.id);
   let s=db.seasons.find(x=>x.id===r?.seasonId);
+  let isMulti=isMulticlassSeason(s);
   let seenDrivers=new Set();
-  const out=(r?.results||r?.grid||[]).map((x,i)=>{
+  const raw=(r?.results||r?.grid||[]).map((x,i)=>{
     let obj=typeof x==='string'?{driverId:x,position:i+1,pole:false,fast:false}:x;
     if(!obj?.driverId||seenDrivers.has(obj.driverId))return null;
     seenDrivers.add(obj.driverId);
@@ -790,22 +855,31 @@ function normalizeRaceResults(r){
       teamId=s?.driverTeams?.[obj.driverId]||driver(obj.driverId)?.teamId||null;
     }
     if(teamId&&!team(teamId))teamId=null;
+    const explicitClass=isMulti?(obj.classId||(obj.category&&getSeasonClasses(s).includes(normalizeCategory(obj.category))?obj.category:null)):null;
+    const resolvedCat=isMulti
+      ? getDriverClassInSeason(obj.driverId,s,explicitClass)
+      : normalizeCategory(s?.category||r?.category||obj.category||'GT');
     return {
       driverId:obj.driverId,
       position,
       pole:!!obj.pole,
+      classPole:obj.classPole!==undefined?!!obj.classPole:undefined,
       fast:!!obj.fast,
       teamId:teamId||null,
       points:pointsForPosition(position,!!obj.pole,!!obj.fast),
       laps:obj.laps??r?.laps??'',
       time:obj.time??'',
-      category:normalizeCategory(s?.category||r?.category||obj.category||'GT'),
+      category:resolvedCat,
+      classId:resolvedCat,
       seasonId:r?.seasonId||obj.seasonId||'',
       raceId:r?.id||obj.raceId||'',
-      trackId:r?.trackId||obj.trackId||''
-      ,qualifyingPosition:Number(obj.qualifyingPosition||obj.gridPosition||obj.startPosition)||null
+      trackId:r?.trackId||obj.trackId||'',
+      qualifyingPosition:Number(obj.qualifyingPosition||obj.gridPosition||obj.startPosition)||null
     };
   }).filter(Boolean);
+  const out=MulticlassLib
+    ? MulticlassLib.computeRaceClassPositionsAndPoints(raw,s,db,normalizeCategory,driver)
+    : raw;
   if(r.id)_derivedCache.raceResults.set(r.id,out);
   return out;
 }
@@ -827,6 +901,87 @@ function autoSeasonStats(seasonId){
   });
   _derivedCache.seasonStats.set(seasonId,out);
   return out;
+}
+function autoClassSeasonStats(seasonId,classId){
+  const cid=normalizeCategory(classId);
+  const key=`${seasonId}|${cid}`;
+  if(_derivedCache.classSeasonStats.has(key))return _derivedCache.classSeasonStats.get(key);
+  const s=db.seasons.find(x=>x.id===seasonId);
+  const sRaces=db.races.filter(r=>r.seasonId===seasonId);
+  const out=MulticlassLib
+    ? MulticlassLib.computeClassSeasonStats(s,cid,sRaces,db.drivers,normalizeRaceResults,normalizeCategory)
+    : {};
+  _derivedCache.classSeasonStats.set(key,out);
+  return out;
+}
+function classSeasonStatsFor(d,seasonId,classId){
+  return (d&&autoClassSeasonStats(seasonId,classId)[d.id])||emptyStats();
+}
+function classStandings(seasonId=db.activeSeason,classId='GT'){
+  const cid=normalizeCategory(classId);
+  const key=`${seasonId}|${cid}`;
+  if(seasonId&&_derivedCache.classStandings.has(key))return _derivedCache.classStandings.get(key);
+  const s=db.seasons.find(x=>x.id===seasonId);
+  if(!s)return [];
+  const sDrivers=getSeasonDrivers(seasonId);
+  const sRaces=db.races.filter(r=>r.seasonId===seasonId);
+  const out=MulticlassLib
+    ? MulticlassLib.computeClassStandings(s,cid,sDrivers,sRaces,normalizeRaceResults,normalizeCategory)
+    : standings(seasonId);
+  if(seasonId)_derivedCache.classStandings.set(key,out);
+  return out;
+}
+function classTeamStandings(seasonId=db.activeSeason,classId='GT'){
+  const cid=normalizeCategory(classId);
+  const s=db.seasons.find(x=>x.id===seasonId);
+  if(!s)return [];
+  const sRaces=db.races.filter(r=>r.seasonId===seasonId);
+  const cDrivers=classStandings(seasonId,cid);
+  const tIds=new Set();
+  cDrivers.forEach(d=>{
+    const t=getTeamForDriverInSeason(d.id,seasonId);
+    if(t&&!isNoTeamName(t.name))tIds.add(t.id);
+  });
+  sRaces.forEach(r=>{
+    normalizeRaceResults(r).forEach(x=>{
+      if(normalizeCategory(x.classId||x.category)===cid&&x.teamId&&team(x.teamId)&&!isNoTeamName(team(x.teamId).name)){
+        tIds.add(x.teamId);
+      }
+    });
+  });
+  return Array.from(tIds).map(tid=>{
+    const tObj=team(tid);
+    const stats=emptyStats();
+    sRaces.forEach(r=>{
+      const res=normalizeRaceResults(r).filter(x=>normalizeCategory(x.classId||x.category)===cid&&x.teamId===tid);
+      if(res.length){
+        stats.starts++;
+        let won=false,pole=false,fast=false;
+        res.forEach(x=>{
+          stats.points+=Number(x.classPoints!==undefined?x.classPoints:x.points)||0;
+          const cPos=Number(x.classPosition||x.position)||0;
+          if(cPos===1)won=true;
+          if(cPos>0&&cPos<=3)stats.podiums++;
+          if(x.classPole!==undefined?x.classPole:x.pole)pole=true;
+          if(x.fast)fast=true;
+        });
+        if(won)stats.wins++;
+        if(pole)stats.poles++;
+        if(fast)stats.fast++;
+      }
+    });
+    return {
+      ...tObj,
+      _s:stats,
+      _drivers:cDrivers.filter(d=>getTeamForDriverInSeason(d.id,seasonId)?.id===tid)
+    };
+  }).filter(Boolean).sort((a,b)=>
+    b._s.points-a._s.points||
+    b._s.wins-a._s.wins||
+    b._s.podiums-a._s.podiums||
+    b._s.starts-a._s.starts||
+    a.name.localeCompare(b.name)
+  );
 }
 function seasonStatsFor(d,seasonId){return (d&&autoSeasonStats(seasonId)[d.id])||emptyStats()}
 function allSeasonStats(d){let map={};db.seasons.forEach(s=>map[s.id]=seasonStatsFor(d,s.id));return map}
@@ -936,9 +1091,51 @@ function championOf(seasonId, type='driver'){
   return out;
 }
 
+function classChampionOf(seasonId,classId){
+  const cid=normalizeCategory(classId);
+  const cacheKey=`${seasonId}|class|${cid}`;
+  if(_derivedCache.seasonChampions.has(cacheKey))return _derivedCache.seasonChampions.get(cacheKey);
+  const s=db.seasons.find(x=>x.id===seasonId);
+  let out=null;
+  if(s&&isSeasonComplete(seasonId)&&(s.champType||'both')!=='teams'){
+    out=classStandings(seasonId,cid).filter(x=>x._s.starts>0)[0]||null;
+  }
+  _derivedCache.seasonChampions.set(cacheKey,out);
+  return out;
+}
+
+function allChampionsOf(seasonId){
+  const s=db.seasons.find(x=>x.id===seasonId);
+  if(!s||!isSeasonComplete(seasonId))return {general:null,classes:[],team:null};
+  if(MulticlassLib){
+    return MulticlassLib.computeMulticlassChampions(
+      s,
+      true,
+      standings(seasonId),
+      cid=>classStandings(seasonId,cid),
+      ()=>teamStandings(seasonId),
+      normalizeCategory
+    );
+  }
+  return {general:championOf(seasonId,'driver'),classes:[],team:championOf(seasonId,'team')};
+}
+
 function countTitles(driverId,category=null){
   let n=0;
   db.seasons.forEach(s=>{
+    if(isMulticlassSeason(s)){
+      if(category){
+        const cid=normalizeCategory(category);
+        if(!seasonHasCategory(s,cid))return;
+        if(classChampionOf(s.id,cid)?.id===driverId)n++;
+      }else{
+        const awards=allChampionsOf(s.id);
+        const wonGeneral=awards.general?.id===driverId;
+        const wonClass=awards.classes.some(c=>c.champion?.id===driverId);
+        if(wonGeneral||wonClass)n++;
+      }
+      return;
+    }
     if(category&&normalizeCategory(s.category)!==normalizeCategory(category))return;
     let champ=championOf(s.id,'driver');
     if(champ?.id===driverId)n++;
@@ -1033,6 +1230,24 @@ function getSeasonCategory(sId){let s=typeof sId==='object'?sId:db.seasons.find(
 function syncSeasonCategoryToResults(seasonId){
   let season=db.seasons.find(item=>item.id===seasonId);
   if(!season)return;
+  if(isMulticlassSeason(season)){
+    const classes=getSeasonClasses(season);
+    season.categories=classes;
+    season.category=classes[0];
+    db.races.filter(race=>race.seasonId===seasonId).forEach(race=>{
+      race.category=season.category;
+      race.multiclass=true;
+      (race.results||race.grid||[]).forEach(result=>{
+        if(result&&typeof result==='object'){
+          const cId=getDriverClassInSeason(result.driverId,season,result.classId||result.category);
+          result.classId=cId;
+          result.category=cId;
+        }
+      });
+    });
+    invalidateDerivedCache();
+    return;
+  }
   season.category=normalizeCategory(season.category);
   db.races.filter(race=>race.seasonId===seasonId).forEach(race=>{
     race.category=season.category;
@@ -1089,7 +1304,14 @@ function categoryStatsFor(d,category){
     legacyCatTitles=Number(d.career.titles);
   }
   c.titles+=legacyCatTitles;
-  db.seasons.filter(s=>normalizeCategory(s.category||'GT')===category).forEach(s=>{
+  db.seasons.forEach(s=>{
+    if(isMulticlassSeason(s)){
+      if(!seasonHasCategory(s,category))return;
+      let st=classSeasonStatsFor(d,s.id,category);
+      c.points+=st.points;c.starts+=st.starts;c.wins+=st.wins;c.podiums+=st.podiums;c.poles+=st.poles;c.fast+=st.fast;
+      return;
+    }
+    if(normalizeCategory(s.category||'GT')!==category)return;
     let st=seasonStatsFor(d,s.id);
     c.points+=st.points;c.starts+=st.starts;c.wins+=st.wins;c.podiums+=st.podiums;c.poles+=st.poles;c.fast+=st.fast;
   });
@@ -1105,6 +1327,10 @@ function isDriverParticipatingInCategory(driverId, category){
   category=normalizeCategory(category);
   // 1. Participación real en carreras de la categoría
   let hasRace=db.races.some(r=>{
+    let s=db.seasons.find(x=>x.id===r.seasonId);
+    if(isMulticlassSeason(s)){
+      return normalizeRaceResults(r).some(x=>x.driverId===driverId&&normalizeCategory(x.classId||x.category)===category);
+    }
     let cat=normalizeCategory(r.category||getSeasonCategory(r.seasonId));
     return cat===category&&(r.results||r.grid||[]).some(x=>(typeof x==='string'?x:x.driverId)===driverId);
   });
@@ -1112,6 +1338,11 @@ function isDriverParticipatingInCategory(driverId, category){
 
   // 2. Con estadísticas reales registradas en campeonatos de la categoría
   let hasSeasonStats=db.seasons.some(s=>{
+    if(isMulticlassSeason(s)){
+      if(!seasonHasCategory(s,category))return false;
+      let st=classSeasonStatsFor(d,s.id,category);
+      return (st.starts>0||st.points>0||st.wins>0||st.podiums>0||st.poles>0);
+    }
     let cat=normalizeCategory(s.category||'GT');
     if(cat!==category)return false;
     let st=seasonStatsFor(d,s.id);
@@ -1472,13 +1703,13 @@ function renderChampionshipSwitcher(activeSeason){
   const visibleSeasons=getVisibleSeasons();
   const archivedSeasons=getArchivedSeasons();
   const pool=champSwitcherStatusFilter==='ARCHIVED'?archivedSeasons:visibleSeasons;
-  const usedCatIds=[...new Set(pool.map(s=>normalizeCategory(s.category)))];
+  const usedCatIds=[...new Set(pool.flatMap(s=>getSeasonClasses(s)))];
   const cats=getAllCategoryObjects(true).filter(c=>!c.archived||usedCatIds.includes(c.id));
   const filtered=pool.filter(s=>{
     const complete=isSeasonComplete(s.id);
     if(champSwitcherStatusFilter==='ACTIVE'&&complete)return false;
     if(champSwitcherStatusFilter==='FINISHED'&&!complete)return false;
-    if(champSwitcherCategoryFilter!=='ALL'&&normalizeCategory(s.category)!==champSwitcherCategoryFilter)return false;
+    if(champSwitcherCategoryFilter!=='ALL'&&!seasonHasCategory(s,champSwitcherCategoryFilter))return false;
     return true;
   });
   panel.innerHTML=`
@@ -1502,12 +1733,13 @@ function renderChampionshipSwitcher(activeSeason){
       ${filtered.map(s=>{
         const complete=isSeasonComplete(s.id);
         const done=db.races.filter(r=>r.seasonId===s.id).length;
-        const dc=complete?championOf(s.id,'driver'):null;
-        const tc=complete?championOf(s.id,'team'):null;
+        const awards=complete?allChampionsOf(s.id):{general:null,classes:[],team:null};
+        const dc=awards.general;
+        const tc=awards.team;
         const isCurrent=activeSeason?.id===s.id;
         return `<button type="button" class="champSwitcherCard ${isCurrent?'is-selected':''}${s.archived?' is-archived':''}" onclick="selectChampionshipFromMenu('${esc(s.id)}')">
           <div class="champSwitcherTop">
-            ${getCategoryBadge(s.category)}
+            <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">${getSeasonCategoryBadgesHtml(s)}</div>
             <span class="champSwitcherStatus ${s.archived?'archived':(complete?'finished':'active')}">${s.archived?'📦 Archivado':(complete?'🏁 Finalizado':'🟢 Activo')}</span>
           </div>
           <div class="champSwitcherTitle">${esc(s.name)}</div>
@@ -1516,7 +1748,8 @@ function renderChampionshipSwitcher(activeSeason){
             <span>· ${done}/${s.rounds||'?'} rondas</span>
             <span>· ${(s.driverIds||[]).length} pilotos</span>
           </div>
-          ${(dc||tc)?`<div class="small" style="color:#ffd778;font-weight:800">🏆 ${dc?esc(dc.name):''}${dc&&tc?' · ':''}${tc?esc(tc.name):''}</div>`:''}
+          ${(dc||tc)?`<div class="small" style="color:#ffd778;font-weight:800">🏆 ${isMulticlassSeason(s)&&dc?`General: ${esc(dc.name)}`:(dc?esc(dc.name):'')}${dc&&tc?' · ':''}${tc?esc(tc.name):''}</div>`:''}
+          ${isMulticlassSeason(s)&&awards.classes.some(c=>c.champion)?`<div class="multiclassMiniAwards">${awards.classes.filter(c=>c.champion).map(c=>{const co=categoryObject(c.categoryId);return `<span class="multiclassMiniAwardChip" style="${CategoriesLib.buildCategoryStyleVars(co)}">${esc(co.acronym)}: ${esc(c.champion.name)}</span>`;}).join('')}</div>`:''}
         </button>`;
       }).join('')}
     </div>`:`<div class="empty">${champSwitcherStatusFilter==='ARCHIVED'?'No hay campeonatos archivados que coincidan con este filtro.':'No hay campeonatos que coincidan con este filtro.'}</div>`}
@@ -1526,6 +1759,36 @@ function renderChampionBannerInChamp(a){
   const el=document.getElementById('champChampionBanner');
   if(!el)return;
   if(!a||!isSeasonComplete(a.id)){el.innerHTML='';return;}
+  if(isMulticlassSeason(a)){
+    const awards=allChampionsOf(a.id);
+    const hasAny=Boolean(awards.general||awards.team||awards.classes.some(c=>c.champion));
+    if(!hasAny){el.innerHTML='';return;}
+    const generalClass=awards.general?getDriverClassInSeason(awards.general.id,a.id):null;
+    const generalCard=awards.general?`<div class="mcAwardCard mcAwardGeneral" onclick="profile('${awards.general.id}')" style="cursor:pointer">
+      <div class="mcAwardTag">🏆 CAMPEÓN GENERAL</div>
+      <div class="mcAwardName">${esc(awards.general.name)}</div>
+      <div class="mcAwardMeta">${generalClass?getCategoryBadge(generalClass):''}<span>${awards.general._s.points} pts · ${awards.general._s.wins} vict.</span></div>
+    </div>`:'';
+    const classCards=awards.classes.map(item=>{
+      const co=categoryObject(item.categoryId);
+      const ch=item.champion;
+      return `<div class="mcAwardCard mcAwardClass" style="${CategoriesLib.buildCategoryStyleVars(co)}${ch?';cursor:pointer':''}" ${ch?`onclick="profile('${ch.id}')"`:''}>
+        <div class="mcAwardTag">🥇 CAMPEÓN ${esc(co.acronym)}</div>
+        <div class="mcAwardName">${ch?esc(ch.name):'Sin clasificados'}</div>
+        <div class="mcAwardMeta"><span>${esc(co.name)}</span>${ch?`<span>· ${ch._s.points} pts clase · ${ch._s.wins} vict.</span>`:''}</div>
+      </div>`;
+    }).join('');
+    const teamCard=awards.team?`<div class="mcAwardCard mcAwardTeam" onclick="showTeamProfile('${awards.team.id}')" style="cursor:pointer">
+      <div class="mcAwardTag">🏎️ CAMPEÓN DE EQUIPOS</div>
+      <div class="mcAwardName">${esc(awards.team.name)}</div>
+      <div class="mcAwardMeta"><span>${awards.team._s.points} pts · ${awards.team._s.wins} vict.</span></div>
+    </div>`:'';
+    el.innerHTML=`<div class="champChampionBannerWrap multiclassAwardsWrap">
+      <div class="mcAwardsHeader"><span class="multiclassBadge">PREMIACIÓN OFICIAL MULTICLASE</span><h3>Cuadro de Campeones · ${esc(a.name)}</h3></div>
+      <div class="mcAwardsGrid">${generalCard}${classCards}${teamCard}</div>
+    </div>`;
+    return;
+  }
   const dc=championOf(a.id,'driver');
   const tc=championOf(a.id,'team');
   if(!dc&&!tc){el.innerHTML='';return;}
@@ -1555,21 +1818,22 @@ function setSeasonsArchivedCategoryFilter(category){
 function filterArchivedSeasonsList(query=seasonsArchivedSearchQuery,category=seasonsArchivedCategoryFilter){
   const q=String(query||'').trim().toLowerCase();
   return getArchivedSeasons().filter(x=>{
-    if(category&&category!=='ALL'&&normalizeCategory(x.category)!==category)return false;
+    if(category&&category!=='ALL'&&!seasonHasCategory(x,category))return false;
     if(!q)return true;
-    const catObj=categoryObject(x.category);
+    const classes=getSeasonClasses(x);
+    const catObjs=classes.map(c=>categoryObject(c));
     const complete=isSeasonComplete(x.id);
-    const dc=complete?championOf(x.id,'driver'):null;
-    const tc=complete?championOf(x.id,'team'):null;
+    const awards=complete?allChampionsOf(x.id):{general:null,classes:[],team:null};
     const haystack=[
       x.name,
       x.year,
       x.desc,
       x.category,
-      catObj?.acronym,
-      catObj?.name,
-      dc?.name,
-      tc?.name
+      isMulticlassSeason(x)?'multiclase':'',
+      ...catObjs.flatMap(co=>[co?.acronym,co?.name]),
+      awards.general?.name,
+      awards.team?.name,
+      ...awards.classes.map(c=>c.champion?.name)
     ].filter(Boolean).join(' ').toLowerCase();
     return haystack.includes(q);
   });
@@ -1587,7 +1851,7 @@ function renderSeasonsPublicSection(){
   if(subFilterEl){
     if(isArchivedTab){
       const archivedAll=getArchivedSeasons();
-      const archivedCatsUsed=new Set(archivedAll.map(s=>normalizeCategory(s.category)));
+      const archivedCatsUsed=new Set(archivedAll.flatMap(s=>getSeasonClasses(s)));
       const subCats=getAllCategoryObjects(true).filter(c=>archivedCatsUsed.has(c.id)||seasonsArchivedCategoryFilter===c.id);
       if(subCats.length>1){
         subFilterEl.innerHTML=`<button type="button" class="${seasonsArchivedCategoryFilter==='ALL'?'active':''}" onclick="setSeasonsArchivedCategoryFilter('ALL')">Todas</button>`+
@@ -1608,7 +1872,7 @@ function renderSeasonsPublicSection(){
   const archivedCount=getArchivedSeasons().length;
   const filteredSeasons=isArchivedTab
     ? filterArchivedSeasonsList(seasonsArchivedSearchQuery,seasonsArchivedCategoryFilter)
-    : getVisibleSeasons().filter(x=>seasonsCategoryFilter==='ALL'||normalizeCategory(x.category)===seasonsCategoryFilter);
+    : getVisibleSeasons().filter(x=>seasonsCategoryFilter==='ALL'||seasonHasCategory(x,seasonsCategoryFilter));
   const emptyMsg=isArchivedTab
     ? (archivedCount
         ? `No se encontró ningún campeonato archivado${seasonsArchivedSearchQuery.trim()?` que coincida con "${esc(seasonsArchivedSearchQuery.trim())}"`:' en esta categoría'}.`
@@ -1619,15 +1883,29 @@ function renderSeasonsPublicSection(){
   container.innerHTML=filteredSeasons.map(x=>{
     let champBannerHtml='';
     if(isSeasonComplete(x.id)){
-      let dc=championOf(x.id,'driver'),tc=championOf(x.id,'team');
-      let parts=[];
-      if(dc)parts.push(`👤 Piloto: <b>${esc(dc.name)}</b>`);
-      if(tc)parts.push(`🏎️ Equipo: <b>${esc(tc.name)}</b>`);
-      champBannerHtml=parts.length?`<div class="championBanner">🏆 ${parts.join(' &nbsp;|&nbsp; ')}</div>`:'';
+      if(isMulticlassSeason(x)){
+        const awards=allChampionsOf(x.id);
+        let parts=[];
+        if(awards.general)parts.push(`🏆 General: <b>${esc(awards.general.name)}</b>`);
+        if(awards.team)parts.push(`🏎️ Equipo: <b>${esc(awards.team.name)}</b>`);
+        const classChips=awards.classes.filter(c=>c.champion).map(c=>{
+          const co=categoryObject(c.categoryId);
+          return `<span class="multiclassMiniAwardChip" style="${CategoriesLib.buildCategoryStyleVars(co)}">🥇 ${esc(co.acronym)}: <b>${esc(c.champion.name)}</b></span>`;
+        }).join('');
+        if(parts.length||classChips){
+          champBannerHtml=`<div class="championBanner">${parts.join(' &nbsp;|&nbsp; ')}${classChips?`<div class="multiclassMiniAwards" style="margin-top:6px">${classChips}</div>`:''}</div>`;
+        }
+      }else{
+        let dc=championOf(x.id,'driver'),tc=championOf(x.id,'team');
+        let parts=[];
+        if(dc)parts.push(`👤 Piloto: <b>${esc(dc.name)}</b>`);
+        if(tc)parts.push(`🏎️ Equipo: <b>${esc(tc.name)}</b>`);
+        champBannerHtml=parts.length?`<div class="championBanner">🏆 ${parts.join(' &nbsp;|&nbsp; ')}</div>`:'';
+      }
     }
     const eyebrowText=x.archived?'📦 ARCHIVADO':(x.id===db.activeSeason?'ACTIVA':'ARCHIVO');
     const borderColor=x.archived?'#64748b55':(x.id===db.activeSeason?'#ff3b30':'#ffffff0b');
-    return `<div class="card${x.archived?' seasonCardArchived':''}" data-season-id="${esc(x.id)}" style="cursor:pointer;border-color:${borderColor}" onclick="setSeason('${x.id}');show('campeonato')"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="eyebrow${x.archived?' eyebrowArchived':''}">${eyebrowText}</span>${getCategoryBadge(x.category||'GT')}</div><h2 style="margin:5px 0">${esc(x.name)}</h2><p class="muted">${esc(x.year||'')}</p><p>${esc(x.desc||'')}</p><span class="pill">${db.races.filter(r=>r.seasonId===x.id).length}/${x.rounds||'?'} rondas</span>${champBannerHtml}</div>`;
+    return `<div class="card${x.archived?' seasonCardArchived':''}" data-season-id="${esc(x.id)}" style="cursor:pointer;border-color:${borderColor}" onclick="setSeason('${x.id}');show('campeonato')"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="eyebrow${x.archived?' eyebrowArchived':''}">${eyebrowText}</span><div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">${getSeasonCategoryBadgesHtml(x)}</div></div><h2 style="margin:5px 0">${esc(x.name)}</h2><p class="muted">${esc(x.year||'')}</p><p>${esc(x.desc||'')}</p><span class="pill">${db.races.filter(r=>r.seasonId===x.id).length}/${x.rounds||'?'} rondas</span>${champBannerHtml}</div>`;
   }).join('')||`<div class="empty">${emptyMsg}</div>`;
 }
 function setTeamsCategoryFilter(category){
@@ -1659,7 +1937,7 @@ function renderDynamicCategoryControls(a){
   if(sf){
     const visibleSeasons=getVisibleSeasons();
     const archivedCount=getArchivedSeasons().length;
-    const usedSeasonCats=new Set(visibleSeasons.map(s=>normalizeCategory(s.category)));
+    const usedSeasonCats=new Set(visibleSeasons.flatMap(s=>getSeasonClasses(s)));
     const cats=allCats.filter(c=>!c.archived||usedSeasonCats.has(c.id)||seasonsCategoryFilter===c.id);
     sf.innerHTML=`<button class="${seasonsCategoryFilter==='ALL'?'active':''}" data-season-filter="ALL" onclick="setSeasonsCategoryFilter('ALL')">Todas</button>`+
       cats.map(c=>`<button class="dynamicCatFilter ${seasonsCategoryFilter===c.id?'active':''}" data-season-filter="${esc(c.id)}" style="${CategoriesLib.buildCategoryStyleVars(c)}" onclick="setSeasonsCategoryFilter('${esc(c.id)}')">${esc(c.acronym)}</button>`).join('')+
@@ -1755,7 +2033,7 @@ function render(){
   if(rSeasonEl){
     const raceSeasonChoices=db.seasons.filter(x=>!x.archived||x.id===db.activeSeason);
     const raceSeasonPool=raceSeasonChoices.length?raceSeasonChoices:db.seasons;
-    rSeasonEl.innerHTML=raceSeasonPool.map(x=>`<option value="${x.id}" ${x.id===db.activeSeason?'selected':''}>${esc(x.name)}${x.year?' · '+esc(x.year):''} [${esc(categoryLabel(x.category||'GT'))}]${x.archived?' (Archivado)':''}</option>`).join('');
+    rSeasonEl.innerHTML=raceSeasonPool.map(x=>`<option value="${x.id}" ${x.id===db.activeSeason?'selected':''}>${esc(x.name)}${x.year?' · '+esc(x.year):''} [${esc(getSeasonCategoryLabelText(x))}]${x.archived?' (Archivado)':''}</option>`).join('');
     rSeasonEl.onchange=syncRaceSeasonDrivers;
   }
   let rTrackEl=document.getElementById('raceTrack');
@@ -1766,7 +2044,7 @@ function render(){
     if(visibleSeasons.length){
       const activeIsArchived=Boolean(a&&a.archived);
       pubSeasonEl.innerHTML=(activeIsArchived?`<option value="" selected disabled hidden>📦 Viendo archivado: ${esc(a.name)}</option>`:'')+
-        visibleSeasons.map(x=>`<option value="${x.id}" ${!activeIsArchived&&x.id===db.activeSeason?'selected':''}>${esc(x.name)}${x.year?' · '+esc(x.year):''} [${esc(categoryLabel(x.category||'GT'))}]</option>`).join('');
+        visibleSeasons.map(x=>`<option value="${x.id}" ${!activeIsArchived&&x.id===db.activeSeason?'selected':''}>${esc(x.name)}${x.year?' · '+esc(x.year):''} [${esc(getSeasonCategoryLabelText(x))}]</option>`).join('');
     }else{
       pubSeasonEl.innerHTML='<option value="" selected disabled>Sin temporadas activas</option>';
     }
@@ -1774,9 +2052,9 @@ function render(){
 
   if(a){
     const seasonRacesCount=db.races.filter(r=>r.seasonId===a.id).length;
-    document.getElementById('seasonHint').innerHTML=`${esc(a.year||'')} · ${seasonRacesCount}/${a.rounds||'?'} rondas · ${getCategoryBadge(a.category||'GT')}${isSeasonComplete(a.id)?' · CAMPEONATO TERMINADO':''}${a.archived?' · <span class="seasonArchivedInlineBadge">📦 ARCHIVADO</span>':''}`;
+    document.getElementById('seasonHint').innerHTML=`${esc(a.year||'')} · ${seasonRacesCount}/${a.rounds||'?'} rondas · ${getSeasonCategoryBadgesHtml(a)}${isSeasonComplete(a.id)?' · CAMPEONATO TERMINADO':''}${a.archived?' · <span class="seasonArchivedInlineBadge">📦 ARCHIVADO</span>':''}`;
     if(isSectionVisible('inicio')){
-      document.getElementById('homeSeason').innerHTML=`${esc(a.name)} ${getCategoryBadge(a.category||'GT')}`;
+      document.getElementById('homeSeason').innerHTML=`${esc(a.name)} ${getSeasonCategoryBadgesHtml(a)}`;
       document.getElementById('homeDesc').textContent=a.desc||'Campeonato y estadísticas Mini-Z.';
       let st=standings(a.id),leader=st[0],hr=historicalRanking('general')[0];
       let tst=teamStandings(a.id),tLeader=tst[0];
@@ -1794,7 +2072,7 @@ function render(){
       renderHomeStandings();
     }
     if(isSectionVisible('campeonato')){
-      document.getElementById('champName').innerHTML=`${esc(a.name)} ${getCategoryBadge(a.category||'GT')}`;
+      document.getElementById('champName').innerHTML=`${esc(a.name)} ${getSeasonCategoryBadgesHtml(a)}`;
       renderChampionBannerInChamp(a);
       if(champSwitcherOpen)renderChampionshipSwitcher(a);
       renderStandings();
@@ -1845,13 +2123,145 @@ function render(){
   renderAdmin(a);
   if(typeof window.triggerAnalysisUpdate==='function')window.triggerAnalysisUpdate();
 }
-function renderChampRounds(seasonId){let chronological=db.races.filter(r=>r.seasonId===seasonId).slice().sort((x,y)=>x.date.localeCompare(y.date)||String(x.id).localeCompare(String(y.id)));let races=chronological.slice().reverse();let el=document.getElementById('champRounds');if(!el)return;el.innerHTML=races.length?races.map(r=>{let round=chronological.findIndex(x=>x.id===r.id)+1,res=normalizeRaceResults(r);let winner=res.find(x=>Number(x.position)===1);return `<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><div><div style="display:flex;align-items:center;gap:8px"><span class="eyebrow">Ronda ${round}</span>${getCategoryBadge(r.category||getSeasonCategory(r.seasonId))}</div><h3 style="margin:4px 0">${esc(r.name)}</h3><div class="muted small">${fmt(r.date)} · ${res.length} participantes</div></div><button class="btn secondary" onclick="showRaceResult('${r.id}')">Ver resultado</button></div><div class="toolbar"><span class="pill">Ganador: ${esc(driver(winner?.driverId)?.name||'—')}</span><span class="pill">${winner?.points||0} pts</span></div></div>`}).join(''):'<div class="empty">Todavía no hay rondas registradas.</div>'}
-function showRaceResult(id){let r=db.races.find(x=>x.id===id);if(r)openModal(`<button class="close" onclick="closeModal()">×</button>${raceCard(r,false)}`,'raceResultModal')}
+function renderChampRounds(seasonId){
+  let s=db.seasons.find(x=>x.id===seasonId);
+  let isMulti=isMulticlassSeason(s);
+  let chronological=db.races.filter(r=>r.seasonId===seasonId).slice().sort((x,y)=>x.date.localeCompare(y.date)||String(x.id).localeCompare(String(y.id)));
+  let races=chronological.slice().reverse();
+  let el=document.getElementById('champRounds');
+  if(!el)return;
+  el.innerHTML=races.length?races.map(r=>{
+    let round=chronological.findIndex(x=>x.id===r.id)+1,res=normalizeRaceResults(r);
+    let winner=res.find(x=>Number(x.position)===1);
+    let classWinnersHtml='';
+    if(isMulti){
+      classWinnersHtml=getSeasonClasses(s).map(cid=>{
+        const cw=res.find(x=>normalizeCategory(x.classId||x.category)===cid&&Number(x.classPosition)===1);
+        if(!cw)return '';
+        const co=categoryObject(cid);
+        return `<span class="multiclassMiniAwardChip" style="${CategoriesLib.buildCategoryStyleVars(co)}">${esc(co.acronym)}: ${esc(driver(cw.driverId)?.name||'—')} (${cw.classPoints} pts)</span>`;
+      }).filter(Boolean).join('');
+    }
+    return `<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="eyebrow">Ronda ${round}</span>${isMulti?getSeasonCategoryBadgesHtml(s):getCategoryBadge(r.category||getSeasonCategory(r.seasonId))}</div><h3 style="margin:4px 0">${esc(r.name)}</h3><div class="muted small">${fmt(r.date)} · ${res.length} participantes</div></div><button class="btn secondary" onclick="showRaceResult('${r.id}')">Ver resultado</button></div><div class="toolbar"><span class="pill">${isMulti?'🏆 General:':'Ganador:'} ${esc(driver(winner?.driverId)?.name||'—')}</span><span class="pill">${winner?.points||0} pts</span>${classWinnersHtml}</div></div>`;
+  }).join(''):'<div class="empty">Todavía no hay rondas registradas.</div>';
+}
+function showRaceResult(id){let r=db.races.find(x=>x.id===id);if(r)openModal(`<button class="close" onclick="closeModal()">×</button>${raceCard(r,false,true)}`,'raceResultModal')}
 
 const laurelLeft = `<svg class="podiumLaurelBranch" viewBox="0 0 24 40" fill="currentColor"><path d="M12 36 C10 30 5 22 5 14 C5 8 9 3 12 1 C10 4 9 9 9 14 C9 22 13 29 14 34 Z"/><path d="M8 30 C5 29 2 26 3 23 C4 23 8 26 9 29 Z"/><path d="M6 23 C3 22 1 18 2 15 C4 15 6 19 7 22 Z"/><path d="M5 16 C3 14 2 10 4 8 C5 9 6 12 6 15 Z"/><path d="M7 10 C6 7 7 4 9 3 C9 5 9 8 8 10 Z"/></svg>`;
 const laurelRight = `<svg class="podiumLaurelBranch" style="transform:scaleX(-1)" viewBox="0 0 24 40" fill="currentColor"><path d="M12 36 C10 30 5 22 5 14 C5 8 9 3 12 1 C10 4 9 9 9 14 C9 22 13 29 14 34 Z"/><path d="M8 30 C5 29 2 26 3 23 C4 23 8 26 9 29 Z"/><path d="M6 23 C3 22 1 18 2 15 C4 15 6 19 7 22 Z"/><path d="M5 16 C3 14 2 10 4 8 C5 9 6 12 6 15 Z"/><path d="M7 10 C6 7 7 4 9 3 C9 5 9 8 8 10 Z"/></svg>`;
 
-function renderPodiumSlot(posNum, pData, dData, slotClass, pedestalClass, hasCrown, seasonId) {
+const raceCardViewTabs={};
+function setRaceCardViewTab(raceId,classId,context='results'){
+  raceCardViewTabs[raceId]=classId==='GENERAL'?'GENERAL':normalizeCategory(classId);
+  if(context==='modal'){
+    showRaceResult(raceId);
+    return;
+  }
+  if(context==='latest'){
+    let a=active();
+    if(a){
+      let seasonRaces=db.races.filter(r=>r.seasonId===a.id).slice().sort((x,y)=>y.date.localeCompare(x.date));
+      let nr=seasonRaces[0];
+      let el=document.getElementById('last');
+      if(el&&nr)el.innerHTML=renderLatestEventPodium(nr,seasonRaces);
+    }
+    return;
+  }
+  if(context==='admin'){
+    renderAdminRaces();
+    return;
+  }
+  let a=active();
+  if(a&&isSectionVisible('resultados')){
+    let seasonRaces=db.races.filter(r=>r.seasonId===a.id).slice().sort((x,y)=>y.date.localeCompare(x.date));
+    let el=document.getElementById('results');
+    if(el)el.innerHTML=seasonRaces.map(r=>raceCard(r)).join('')||'<div class="empty">No hay resultados en esta temporada.</div>';
+  }
+}
+
+function renderRaceMulticlassTabs(r,season,activeTab,context){
+  if(!isMulticlassSeason(season))return '';
+  const classes=getSeasonClasses(season);
+  return `<div class="multiclassTabsBar raceMulticlassTabs" role="tablist">
+    <button type="button" class="mcTabBtn ${activeTab==='GENERAL'?'active':''}" onclick="setRaceCardViewTab('${esc(r.id)}','GENERAL','${esc(context)}')">General</button>
+    ${classes.map(cid=>{
+      const co=categoryObject(cid);
+      return `<button type="button" class="mcTabBtn mcTabClass ${activeTab===cid?'active':''}" style="${CategoriesLib.buildCategoryStyleVars(co)}" onclick="setRaceCardViewTab('${esc(r.id)}','${esc(cid)}','${esc(context)}')"><span class="mcTabDot"></span>${esc(co.acronym)}</button>`;
+    }).join('')}
+  </div>`;
+}
+
+function renderMulticlassRaceTable(r,res,viewTab){
+  const isGeneral=viewTab==='GENERAL';
+  const rows=res.map(x=>{
+    let d=driver(x.driverId);
+    if(!d)return '';
+    let isPole=Boolean(x.pole);
+    let isClassPole=Boolean(x.classPole);
+    let tName=teamName(x.teamId)||(r.seasonId?getTeamForDriverInSeason(d.id,r.seasonId)?.name:'')||d.team||'';
+    if(isNoTeamName(tName))tName='';
+    let co=categoryObject(x.classId||x.category);
+    let extraParts=[];
+    if(isPole)extraParts.push('<span class="badgePoleGreen">🟢 POLE GEN</span>');
+    if(isClassPole&&(!isPole||!isGeneral))extraParts.push(`<span class="badgePoleClass" style="${CategoriesLib.buildCategoryStyleVars(co)}">🏁 POLE ${esc(co.acronym)}</span>`);
+    if(x.time)extraParts.push(`<span class="resultTime">⏱ ${esc(x.time)}</span>`);
+    if(x.laps)extraParts.push(`<span class="resultLaps">${esc(x.laps)} vueltas</span>`);
+    if(isGeneral){
+      return `<tr>
+        <td class="podiumTablePos">${x.position}</td>
+        <td>
+          <div class="driverMini" onclick="profile('${d.id}')" style="cursor:pointer" title="Ver perfil de ${esc(d.name)}">
+            ${avatar(d)}
+            <div>
+              <b>${esc(d.name)}</b>
+              ${tName?`<span class="rankTop">${esc(tName)}</span>`:''}
+            </div>
+          </div>
+        </td>
+        <td>${getCategoryBadge(co.id)}</td>
+        <td class="podiumTableClassPos"><span class="classPosPill" style="${CategoriesLib.buildCategoryStyleVars(co)}">${x.classPosition}.º ${esc(co.acronym)}</span></td>
+        <td class="podiumTablePoints"><b>${x.points}</b></td>
+        <td class="podiumTableClassPts"><b style="color:${esc(co.color)}">${x.classPoints}</b></td>
+        <td class="podiumTableExtra">${extraParts.join(' ')||'<span class="muted">—</span>'}</td>
+      </tr>`;
+    }
+    return `<tr>
+      <td class="podiumTablePos">${x.classPosition}</td>
+      <td>
+        <div class="driverMini" onclick="profile('${d.id}')" style="cursor:pointer" title="Ver perfil de ${esc(d.name)}">
+          ${avatar(d)}
+          <div>
+            <b>${esc(d.name)}</b>
+            ${tName?`<span class="rankTop">${esc(tName)}</span>`:''}
+          </div>
+        </div>
+      </td>
+      <td class="podiumTableClassPos"><span class="pill">P${x.position} Gen</span></td>
+      <td class="podiumTablePoints"><b style="color:${esc(co.color)}">${x.classPoints}</b></td>
+      <td class="podiumTableClassPts"><b>${x.points}</b></td>
+      <td class="podiumTableExtra">${extraParts.join(' ')||'<span class="muted">—</span>'}</td>
+    </tr>`;
+  }).join('');
+
+  if(!rows)return '<div class="empty">No hay pilotos clasificados en esta categoría para esta carrera.</div>';
+  return `<div class="podiumTableWrap" style="margin-top:14px">
+    <table class="podiumTable multiclassRaceTable">
+      <thead>
+        <tr>
+          <th style="width:54px">${isGeneral?'POS':'CLASE'}</th>
+          <th>PILOTO</th>
+          ${isGeneral?'<th>CATEGORÍA</th><th style="width:110px">POS. CLASE</th>':'<th style="width:90px">POS. GEN</th>'}
+          <th style="width:76px">${isGeneral?'PTS GEN':'PTS CLASE'}</th>
+          <th style="width:76px">${isGeneral?'PTS CLASE':'PTS GEN'}</th>
+          <th style="width:130px;text-align:center">EXTRA</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>`;
+}
+
+function renderPodiumSlot(posNum, pData, dData, slotClass, pedestalClass, hasCrown, seasonId, podiumOpts={}) {
   if (!pData || !dData) {
     return `<div class="podiumSlot ${slotClass}">
       <div class="podiumPedestal ${pedestalClass}">
@@ -1863,25 +2273,36 @@ function renderPodiumSlot(posNum, pData, dData, slotClass, pedestalClass, hasCro
       </div>
     </div>`;
   }
-  let isPole = Boolean(pData.pole);
+  const classMode = Boolean(podiumOpts?.classMode);
+  const showClassInfo = Boolean(podiumOpts?.isMulticlass);
+  let isPole = classMode ? Boolean(pData.classPole !== undefined ? pData.classPole : pData.pole) : Boolean(pData.pole);
+  let displayPts = classMode ? (pData.classPoints !== undefined ? pData.classPoints : pData.points) : pData.points;
   let rankBadgeClass = posNum === 1 ? 'b1' : (posNum === 2 ? 'b2' : 'b3');
   let cardClass = posNum === 1 ? 'p1' : (posNum === 2 ? 'p2' : 'p3');
 
   let teamNameStr = '';
   if (pData.teamId) teamNameStr = teamName(pData.teamId);
-  if (!teamNameStr && seasonId) teamNameStr = getTeamForDriverInSeason(dData.id, seasonId);
+  if (!teamNameStr && seasonId) teamNameStr = getTeamForDriverInSeason(dData.id, seasonId)?.name || '';
   if (!teamNameStr && dData.team) teamNameStr = dData.team;
   if (isNoTeamName(teamNameStr)) teamNameStr = '';
+
+  const co = showClassInfo ? categoryObject(pData.classId || pData.category) : null;
+  const dualMeta = showClassInfo && co
+    ? (classMode
+        ? `<div class="podiumDualMeta">P${pData.position} General · ${pData.points} pts gen</div>`
+        : `<div class="podiumDualMeta">${getCategoryBadge(co.id)} <span>${pData.classPosition}.º ${esc(co.acronym)} (${pData.classPoints} pts)</span></div>`)
+    : '';
 
   return `<div class="podiumSlot ${slotClass}">
     <div class="podiumCard ${cardClass}" onclick="profile('${dData.id}')" title="Ver perfil de ${esc(dData.name)}">
       ${hasCrown ? '<div class="podiumCrown">👑</div>' : ''}
-      ${isPole ? '<div class="podiumCardPoleBadge"><span class="badgePole">🏁 POLE</span></div>' : ''}
+      ${isPole ? `<div class="podiumCardPoleBadge"><span class="badgePole">🏁 ${classMode?'POLE CLASE':'POLE'}</span></div>` : ''}
       <div class="podiumRankBadge ${rankBadgeClass}">${posNum}</div>
       <div class="podiumAvatarWrap">${avatar(dData, 'avatar')}</div>
       <div class="podiumDriverName">${esc(dData.name)}</div>
       ${teamNameStr ? `<div class="podiumTeamName">${esc(teamNameStr)}</div>` : ''}
-      <div class="podiumPoints">${pData.points} pts</div>
+      <div class="podiumPoints">${displayPts} pts</div>
+      ${dualMeta}
       ${(pData.time||pData.laps)?`<div class="podiumResultMeta">${pData.time?`⏱ ${esc(pData.time)}`:''}${pData.time&&pData.laps?' · ':''}${pData.laps?`${esc(pData.laps)} vueltas`:''}</div>`:''}
     </div>
     <div class="podiumPedestal ${pedestalClass}">
@@ -1896,7 +2317,15 @@ function renderPodiumSlot(posNum, pData, dData, slotClass, pedestalClass, hasCro
 
 function renderLatestEventPodium(r, allSeasonRaces){
   if(!r) return '<div class="empty">Todavía no hay carreras publicadas.</div>';
-  let res = normalizeRaceResults(r).slice().sort((a,b) => Number(a.position) - Number(b.position));
+  let s = db.seasons.find(x => x.id === r.seasonId);
+  let isMulti = isMulticlassSeason(s);
+  let classes = isMulti ? getSeasonClasses(s) : [];
+  let activeTab = isMulti ? (raceCardViewTabs[r.id] || 'GENERAL') : 'GENERAL';
+  if (activeTab !== 'GENERAL' && !classes.includes(activeTab)) activeTab = 'GENERAL';
+  let fullRes = normalizeRaceResults(r).slice().sort((a,b) => Number(a.position) - Number(b.position));
+  let res = (isMulti && activeTab !== 'GENERAL')
+    ? fullRes.filter(x => normalizeCategory(x.classId || x.category) === activeTab).sort((a,b) => Number(a.classPosition) - Number(b.classPosition))
+    : fullRes;
   let track = db.tracks.find(t => t.id === r.trackId);
   let cat = normalizeCategory(r.category || getSeasonCategory(r.seasonId));
 
@@ -1922,56 +2351,63 @@ function renderLatestEventPodium(r, allSeasonRaces){
     }
   }
 
-  let p1 = res.find(x => Number(x.position) === 1);
-  let p2 = res.find(x => Number(x.position) === 2);
-  let p3 = res.find(x => Number(x.position) === 3);
+  let isClassView = isMulti && activeTab !== 'GENERAL';
+  let posKey = isClassView ? 'classPosition' : 'position';
+  let p1 = res.find(x => Number(x[posKey]) === 1);
+  let p2 = res.find(x => Number(x[posKey]) === 2);
+  let p3 = res.find(x => Number(x[posKey]) === 3);
 
   let d1 = p1 ? driver(p1.driverId) : null;
   let d2 = p2 ? driver(p2.driverId) : null;
   let d3 = p3 ? driver(p3.driverId) : null;
 
-  let remaining = res.filter(x => Number(x.position) >= 4);
   let tableHtml = '';
-  if (remaining.length > 0) {
-    let rows = remaining.map(x => {
-      let d = driver(x.driverId);
-      if (!d) return '';
-      let isPole = Boolean(x.pole);
-      let tName = teamName(x.teamId) || (r.seasonId ? getTeamForDriverInSeason(d.id, r.seasonId) : '') || d.team || '';
-      if (isNoTeamName(tName)) tName = '';
-      return `<tr>
-        <td class="podiumTablePos">${x.position}</td>
-        <td>
-          <div class="driverMini" onclick="profile('${d.id}')" style="cursor:pointer" title="Ver perfil de ${esc(d.name)}">
-            ${avatar(d)}
-            <div>
-              <b>${esc(d.name)}</b>
-              ${tName ? `<span class="rankTop">${esc(tName)}</span>` : ''}
+  if (isMulti) {
+    tableHtml = renderMulticlassRaceTable(r, res, activeTab);
+  } else {
+    let remaining = res.filter(x => Number(x.position) >= 4);
+    if (remaining.length > 0) {
+      let rows = remaining.map(x => {
+        let d = driver(x.driverId);
+        if (!d) return '';
+        let isPole = Boolean(x.pole);
+        let tName = teamName(x.teamId) || (r.seasonId ? getTeamForDriverInSeason(d.id, r.seasonId)?.name : '') || d.team || '';
+        if (isNoTeamName(tName)) tName = '';
+        return `<tr>
+          <td class="podiumTablePos">${x.position}</td>
+          <td>
+            <div class="driverMini" onclick="profile('${d.id}')" style="cursor:pointer" title="Ver perfil de ${esc(d.name)}">
+              ${avatar(d)}
+              <div>
+                <b>${esc(d.name)}</b>
+                ${tName ? `<span class="rankTop">${esc(tName)}</span>` : ''}
+              </div>
             </div>
-          </div>
-        </td>
-        <td class="podiumTablePoints"><b>${x.points}</b></td>
-        <td class="podiumTableExtra">${isPole ? '<span class="badgePoleGreen">🟢 POLE</span>' : ''}${x.time?`<span class="resultTime">⏱ ${esc(x.time)}</span>`:''}${x.laps?`<span class="resultLaps">${esc(x.laps)} vueltas</span>`:''}${!isPole&&!x.time&&!x.laps?'<span class="muted">—</span>':''}</td>
-      </tr>`;
-    }).join('');
+          </td>
+          <td class="podiumTablePoints"><b>${x.points}</b></td>
+          <td class="podiumTableExtra">${isPole ? '<span class="badgePoleGreen">🟢 POLE</span>' : ''}${x.time?`<span class="resultTime">⏱ ${esc(x.time)}</span>`:''}${x.laps?`<span class="resultLaps">${esc(x.laps)} vueltas</span>`:''}${!isPole&&!x.time&&!x.laps?'<span class="muted">—</span>':''}</td>
+        </tr>`;
+      }).join('');
 
-    tableHtml = `<div class="podiumTableWrap">
-      <table class="podiumTable">
-        <thead>
-          <tr>
-            <th style="width:50px">POS</th>
-            <th>PILOTO</th>
-            <th style="width:70px">PTS</th>
-            <th style="width:100px;text-align:center">EXTRA</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows}
-        </tbody>
-      </table>
-    </div>`;
+      tableHtml = `<div class="podiumTableWrap">
+        <table class="podiumTable">
+          <thead>
+            <tr>
+              <th style="width:50px">POS</th>
+              <th>PILOTO</th>
+              <th style="width:70px">PTS</th>
+              <th style="width:100px;text-align:center">EXTRA</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows}
+          </tbody>
+        </table>
+      </div>`;
+    }
   }
 
+  let podiumOpts = { isMulticlass: isMulti, classMode: isClassView };
   return `<div class="latestEventContainer">
     <div class="latestEventHero">
       <div class="latestEventEyebrow">ÚLTIMO EVENTO</div>
@@ -1981,16 +2417,18 @@ function renderLatestEventPodium(r, allSeasonRaces){
       <div class="latestEventMeta">
         ${track ? `<span class="latestEventBadge" onclick="showTrackProfile('${track.id}')" style="cursor:pointer" title="Ver perfil de circuito">🏁 ${esc(track.name)}</span>` : ''}
         ${recordText ? `<span class="latestEventBadge">${recordText}</span>` : ''}
-        <span class="latestEventBadge">👤 ${res.length} piloto${res.length === 1 ? '' : 's'}</span>
-        ${getCategoryBadge(cat)}
+        <span class="latestEventBadge">👤 ${fullRes.length} piloto${fullRes.length === 1 ? '' : 's'}</span>
+        ${isMulti ? getSeasonCategoryBadgesHtml(s) : getCategoryBadge(cat)}
       </div>
     </div>
 
+    ${renderRaceMulticlassTabs(r, s, activeTab, 'latest')}
+
     <div class="podiumStageWrapper">
       <div class="podiumGrid">
-        ${renderPodiumSlot(2, p2, d2, 'slot2', 'pedestal2', false, r.seasonId)}
-        ${renderPodiumSlot(1, p1, d1, 'slot1', 'pedestal1', true, r.seasonId)}
-        ${renderPodiumSlot(3, p3, d3, 'slot3', 'pedestal3', false, r.seasonId)}
+        ${renderPodiumSlot(2, p2, d2, 'slot2', 'pedestal2', false, r.seasonId, podiumOpts)}
+        ${renderPodiumSlot(1, p1, d1, 'slot1', 'pedestal1', true, r.seasonId, podiumOpts)}
+        ${renderPodiumSlot(3, p3, d3, 'slot3', 'pedestal3', false, r.seasonId, podiumOpts)}
       </div>
     </div>
 
@@ -1998,59 +2436,73 @@ function renderLatestEventPodium(r, allSeasonRaces){
   </div>`;
 }
 
-function raceCard(r,adminMode=false){
-  let res=normalizeRaceResults(r).slice().sort((a,b)=>Number(a.position)-Number(b.position));
+function raceCard(r,adminMode=false,modalContext=false){
+  let s=db.seasons.find(x=>x.id===r.seasonId);
+  let isMulti=isMulticlassSeason(s);
+  let classes=isMulti?getSeasonClasses(s):[];
+  let activeTab=isMulti?(raceCardViewTabs[r.id]||'GENERAL'):'GENERAL';
+  if(activeTab!=='GENERAL'&&!classes.includes(activeTab))activeTab='GENERAL';
+  let fullRes=normalizeRaceResults(r).slice().sort((a,b)=>Number(a.position)-Number(b.position));
+  let res=(isMulti&&activeTab!=='GENERAL')
+    ? fullRes.filter(x=>normalizeCategory(x.classId||x.category)===activeTab).sort((a,b)=>Number(a.classPosition)-Number(b.classPosition))
+    : fullRes;
   let track=db.tracks.find(t=>t.id===r.trackId);
   let cat=normalizeCategory(r.category||getSeasonCategory(r.seasonId));
 
-  let p1=res.find(x=>Number(x.position)===1);
-  let p2=res.find(x=>Number(x.position)===2);
-  let p3=res.find(x=>Number(x.position)===3);
+  let isClassView=isMulti&&activeTab!=='GENERAL';
+  let posKey=isClassView?'classPosition':'position';
+  let p1=res.find(x=>Number(x[posKey])===1);
+  let p2=res.find(x=>Number(x[posKey])===2);
+  let p3=res.find(x=>Number(x[posKey])===3);
 
   let d1=p1?driver(p1.driverId):null;
   let d2=p2?driver(p2.driverId):null;
   let d3=p3?driver(p3.driverId):null;
 
-  let remaining=res.filter(x=>Number(x.position)>=4);
   let tableHtml='';
-  if(remaining.length>0){
-    let rows=remaining.map(x=>{
-      let d=driver(x.driverId);
-      if(!d)return '';
-      let isPole=Boolean(x.pole);
-      let tName = teamName(x.teamId) || (r.seasonId ? getTeamForDriverInSeason(d.id, r.seasonId) : '') || d.team || '';
-      if(isNoTeamName(tName)) tName = '';
-      return `<tr>
-        <td class="podiumTablePos">${x.position}</td>
-        <td>
-          <div class="driverMini" onclick="profile('${d.id}')" style="cursor:pointer" title="Ver perfil de ${esc(d.name)}">
-            ${avatar(d)}
-            <div>
-              <b>${esc(d.name)}</b>
-              ${tName ? `<span class="rankTop">${esc(tName)}</span>` : ''}
+  if(isMulti){
+    tableHtml=renderMulticlassRaceTable(r,res,activeTab);
+  }else{
+    let remaining=res.filter(x=>Number(x.position)>=4);
+    if(remaining.length>0){
+      let rows=remaining.map(x=>{
+        let d=driver(x.driverId);
+        if(!d)return '';
+        let isPole=Boolean(x.pole);
+        let tName = teamName(x.teamId) || (r.seasonId ? getTeamForDriverInSeason(d.id, r.seasonId)?.name : '') || d.team || '';
+        if(isNoTeamName(tName)) tName = '';
+        return `<tr>
+          <td class="podiumTablePos">${x.position}</td>
+          <td>
+            <div class="driverMini" onclick="profile('${d.id}')" style="cursor:pointer" title="Ver perfil de ${esc(d.name)}">
+              ${avatar(d)}
+              <div>
+                <b>${esc(d.name)}</b>
+                ${tName ? `<span class="rankTop">${esc(tName)}</span>` : ''}
+              </div>
             </div>
-          </div>
-        </td>
-        <td class="podiumTablePoints"><b>${x.points}</b></td>
-        <td class="podiumTableExtra">${isPole?'<span class="badgePoleGreen">🟢 POLE</span>':''}${x.time?`<span class="resultTime">⏱ ${esc(x.time)}</span>`:''}${x.laps?`<span class="resultLaps">${esc(x.laps)} vueltas</span>`:''}${!isPole&&!x.time&&!x.laps?'<span class="muted">—</span>':''}</td>
-      </tr>`;
-    }).join('');
+          </td>
+          <td class="podiumTablePoints"><b>${x.points}</b></td>
+          <td class="podiumTableExtra">${isPole?'<span class="badgePoleGreen">🟢 POLE</span>':''}${x.time?`<span class="resultTime">⏱ ${esc(x.time)}</span>`:''}${x.laps?`<span class="resultLaps">${esc(x.laps)} vueltas</span>`:''}${!isPole&&!x.time&&!x.laps?'<span class="muted">—</span>':''}</td>
+        </tr>`;
+      }).join('');
 
-    tableHtml=`<div class="podiumTableWrap" style="margin-top:14px">
-      <table class="podiumTable">
-        <thead>
-          <tr>
-            <th style="width:50px">POS</th>
-            <th>PILOTO</th>
-            <th style="width:70px">PTS</th>
-            <th style="width:100px;text-align:center">EXTRA</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows}
-        </tbody>
-      </table>
-    </div>`;
+      tableHtml=`<div class="podiumTableWrap" style="margin-top:14px">
+        <table class="podiumTable">
+          <thead>
+            <tr>
+              <th style="width:50px">POS</th>
+              <th>PILOTO</th>
+              <th style="width:70px">PTS</th>
+              <th style="width:100px;text-align:center">EXTRA</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows}
+          </tbody>
+        </table>
+      </div>`;
+    }
   }
 
   let trackRecBadges='';
@@ -2062,12 +2514,14 @@ function raceCard(r,adminMode=false){
     }).filter(Boolean).join('');
   }
 
+  let tabCtx=modalContext?'modal':(adminMode?'admin':'results');
+  let podiumOpts={isMulticlass:isMulti,classMode:isClassView};
   return `<div class="card section" style="padding:20px;margin-bottom:18px">
     <div style="display:flex;justify-content:space-between;gap:12px;align-items:start;flex-wrap:wrap">
       <div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <h2 style="margin:0 0 5px">${esc(r.name)}</h2>
-          ${getCategoryBadge(cat)}
+          ${isMulti?getSeasonCategoryBadgesHtml(s):getCategoryBadge(cat)}
         </div>
         <div class="muted small">${fmt(r.date)} ${r.laps?'· '+esc(r.laps)+' vueltas':''}</div>
         <div class="raceMeta" style="margin-top:6px">
@@ -2075,15 +2529,17 @@ function raceCard(r,adminMode=false){
           ${trackRecBadges}
         </div>
       </div>
-      <span class="pill" style="font-weight:700">👤 ${res.length} pilotos</span>
+      <span class="pill" style="font-weight:700">👤 ${fullRes.length} pilotos</span>
     </div>
     <div class="accentLine"></div>
 
+    ${renderRaceMulticlassTabs(r,s,activeTab,tabCtx)}
+
     <div class="podiumStageWrapper" style="margin:14px 0 10px">
       <div class="podiumGrid">
-        ${renderPodiumSlot(2, p2, d2, 'slot2', 'pedestal2', false, r.seasonId)}
-        ${renderPodiumSlot(1, p1, d1, 'slot1', 'pedestal1', true, r.seasonId)}
-        ${renderPodiumSlot(3, p3, d3, 'slot3', 'pedestal3', false, r.seasonId)}
+        ${renderPodiumSlot(2, p2, d2, 'slot2', 'pedestal2', false, r.seasonId, podiumOpts)}
+        ${renderPodiumSlot(1, p1, d1, 'slot1', 'pedestal1', true, r.seasonId, podiumOpts)}
+        ${renderPodiumSlot(3, p3, d3, 'slot3', 'pedestal3', false, r.seasonId, podiumOpts)}
       </div>
     </div>
 
@@ -2093,26 +2549,91 @@ function raceCard(r,adminMode=false){
   </div>`;
 }
 
-function probabilityRacePosition(race, entrantId, tabType){
+let currentChampClassTab = 'GENERAL'; // 'GENERAL' | categoryId
+let currentHomeClassTab = 'GENERAL';  // 'GENERAL' | categoryId
+
+function getValidatedClassTab(season, tabValue){
+  if(!season || !isMulticlassSeason(season)) return 'GENERAL';
+  if(!tabValue || tabValue === 'GENERAL') return 'GENERAL';
+  const norm = normalizeCategory(tabValue);
+  return getSeasonClasses(season).includes(norm) ? norm : 'GENERAL';
+}
+
+function setChampClassTab(classId){
+  const a = active();
+  currentChampClassTab = getValidatedClassTab(a, classId);
+  renderStandings();
+  if(typeof window.triggerAnalysisUpdate === 'function') window.triggerAnalysisUpdate();
+}
+
+function setHomeClassTab(classId){
+  const a = active();
+  currentHomeClassTab = getValidatedClassTab(a, classId);
+  renderHomeStandings();
+}
+
+function renderMulticlassTabsBar(tabsId, hintId, season, activeTab, handlerName){
+  const wrap = document.getElementById(tabsId);
+  const hint = document.getElementById(hintId);
+  if(!wrap) return;
+  if(!season || !isMulticlassSeason(season)){
+    wrap.classList.add('hidden');
+    wrap.innerHTML = '';
+    if(hint){ hint.classList.add('hidden'); hint.innerHTML = ''; }
+    return;
+  }
+  const classes = getSeasonClasses(season);
+  const resolved = getValidatedClassTab(season, activeTab);
+  const totalDrivers = getSeasonDrivers(season.id).length;
+  wrap.classList.remove('hidden');
+  wrap.innerHTML = `<button type="button" role="tab" aria-selected="${resolved==='GENERAL'?'true':'false'}" class="mcTabBtn ${resolved==='GENERAL'?'active':''}" onclick="${handlerName}('GENERAL')">General <span class="mcTabCount">${totalDrivers}</span></button>` +
+    classes.map(cid => {
+      const co = categoryObject(cid);
+      const count = classStandings(season.id, cid).length;
+      return `<button type="button" role="tab" aria-selected="${resolved===cid?'true':'false'}" class="mcTabBtn mcTabClass ${resolved===cid?'active':''}" style="${CategoriesLib.buildCategoryStyleVars(co)}" onclick="${handlerName}('${esc(cid)}')"><span class="mcTabDot"></span>${esc(co.acronym)} <span class="mcTabCount">${count}</span></button>`;
+    }).join('');
+  if(hint){
+    hint.classList.remove('hidden');
+    if(resolved === 'GENERAL'){
+      hint.innerHTML = 'Selecciona una categoría para visualizar su clasificación independiente.';
+    }else{
+      const co = categoryObject(resolved);
+      const sc = MulticlassLib ? MulticlassLib.getClassScoringConfig(season, resolved, db, normalizeCategory) : { points: db.points, pole: db.pole };
+      hint.innerHTML = `Clasificación independiente de <b style="color:${esc(co.color)}">${esc(co.name)} (${esc(co.acronym)})</b> · Puntuación de clase: ${esc((sc.points||[]).slice(0,5).join(', '))}${(sc.points||[]).length>5?'…':''}${sc.pole?' · +1 Pole clase':''}.`;
+    }
+  }
+}
+
+function probabilityRacePosition(race, entrantId, tabType, classFilter='GENERAL'){
   let results=normalizeRaceResults(race);
+  const useClass=classFilter&&classFilter!=='GENERAL';
+  if(useClass){
+    const cid=normalizeCategory(classFilter);
+    results=results.filter(item=>normalizeCategory(item.classId||item.category)===cid);
+  }
+  const posKey=useClass?'classPosition':'position';
   if(tabType==='teams'){
-    let positions=results.filter(result=>result.teamId===entrantId).map(result=>Number(result.position)).filter(Boolean);
+    let positions=results.filter(result=>result.teamId===entrantId).map(result=>Number(result[posKey])).filter(Boolean);
     return positions.length?Math.min(...positions):null;
   }
   let result=results.find(item=>item.driverId===entrantId);
-  return result?Number(result.position)||null:null;
+  return result?Number(result[posKey])||null:null;
 }
 
-function probabilityCategoryRaces(seasonId){
-  let category=getSeasonCategory(seasonId);
-  return db.races.filter(race=>getSeasonCategory(race.seasonId)===category);
+function probabilityCategoryRaces(seasonId, classFilter='GENERAL'){
+  let category=(classFilter&&classFilter!=='GENERAL')?normalizeCategory(classFilter):getSeasonCategory(seasonId);
+  return db.races.filter(race=>{
+    let s=db.seasons.find(x=>x.id===race.seasonId);
+    if(isMulticlassSeason(s))return seasonHasCategory(s,category);
+    return getSeasonCategory(race.seasonId)===category;
+  });
 }
 
-function probabilityHistoricalScore(entrantId, seasonId, tabType){
-  let races=probabilityCategoryRaces(seasonId).filter(race=>race.seasonId!==seasonId);
+function probabilityHistoricalScore(entrantId, seasonId, tabType, classFilter='GENERAL'){
+  let races=probabilityCategoryRaces(seasonId,classFilter).filter(race=>race.seasonId!==seasonId);
   let samples=[];
   races.forEach(race=>{
-    let position=probabilityRacePosition(race,entrantId,tabType);
+    let position=probabilityRacePosition(race,entrantId,tabType,classFilter);
     if(!position)return;
     let field=Math.max(2,normalizeRaceResults(race).length);
     let quality=Math.max(0,Math.min(1,1-(position-1)/(field-1)));
@@ -2122,15 +2643,15 @@ function probabilityHistoricalScore(entrantId, seasonId, tabType){
   return samples.length?samples.reduce((sum,value)=>sum+value,0)/samples.length:.5;
 }
 
-function probabilityTrackScore(entrantId, seasonId, tabType){
+function probabilityTrackScore(entrantId, seasonId, tabType, classFilter='GENERAL'){
   let season=db.seasons.find(item=>item.id===seasonId);
   if(!season)return .5;
   let currentRaces=db.races.filter(race=>race.seasonId===seasonId);
   let pendingTracks=new Set((season.schedule||[]).filter(event=>!currentRaces.some(race=>Number(race.round)===Number(event.round)||race.name===event.name)).map(event=>event.trackId).filter(Boolean));
   if(!pendingTracks.size)return .5;
   let samples=[];
-  probabilityCategoryRaces(seasonId).filter(race=>race.seasonId!==seasonId&&pendingTracks.has(race.trackId)).forEach(race=>{
-    let position=probabilityRacePosition(race,entrantId,tabType);
+  probabilityCategoryRaces(seasonId,classFilter).filter(race=>race.seasonId!==seasonId&&pendingTracks.has(race.trackId)).forEach(race=>{
+    let position=probabilityRacePosition(race,entrantId,tabType,classFilter);
     if(!position)return;
     let field=Math.max(2,normalizeRaceResults(race).length);
     samples.push(Math.max(0,Math.min(1,1-(position-1)/(field-1))));
@@ -2138,27 +2659,40 @@ function probabilityTrackScore(entrantId, seasonId, tabType){
   return samples.length?samples.reduce((sum,value)=>sum+value,0)/samples.length:.5;
 }
 
-function probabilityRivalryScore(entrantId, seasonId, tabType, entrantIds){
+function probabilityRivalryScore(entrantId, seasonId, tabType, entrantIds, classFilter='GENERAL'){
   let samples=[];
   db.races.filter(race=>race.seasonId===seasonId).forEach(race=>{
-    let own=probabilityRacePosition(race,entrantId,tabType);
+    let own=probabilityRacePosition(race,entrantId,tabType,classFilter);
     if(!own)return;
-    let rivals=entrantIds.filter(id=>id!==entrantId).map(id=>probabilityRacePosition(race,id,tabType)).filter(Boolean);
+    let rivals=entrantIds.filter(id=>id!==entrantId).map(id=>probabilityRacePosition(race,id,tabType,classFilter)).filter(Boolean);
     if(rivals.length)samples.push(rivals.filter(position=>own<position).length/rivals.length);
   });
   return samples.length?samples.reduce((sum,value)=>sum+value,0)/samples.length:.5;
 }
 
-function getChampionshipProbabilities(seasonId, tabType='drivers'){
+function getChampionshipProbabilities(seasonId, tabType='drivers', classFilter='GENERAL'){
   let season=db.seasons.find(item=>item.id===seasonId);
   if(!season||!window.MiniZRDChampionshipProbability)return [];
-  let table=tabType==='teams'?teamStandings(seasonId):standings(seasonId);
+  const resolvedClass=getValidatedClassTab(season,classFilter);
+  const useClass=resolvedClass!=='GENERAL';
+  let table=tabType==='teams'
+    ? (useClass?classTeamStandings(seasonId,resolvedClass):teamStandings(seasonId))
+    : (useClass?classStandings(seasonId,resolvedClass):standings(seasonId));
   let races=db.races.filter(race=>race.seasonId===seasonId).slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(a.id).localeCompare(String(b.id)));
-  let maxDriverPoints=Math.max(0,...(db.points||[]).map(Number))+(db.pole?1:0)+(db.fast?1:0);
+  let scoringCfg=MulticlassLib
+    ? (useClass?MulticlassLib.getClassScoringConfig(season,resolvedClass,db,normalizeCategory):MulticlassLib.getGeneralScoringConfig(season,db))
+    : {points:db.points,pole:db.pole,fast:db.fast};
+  let maxDriverPoints=MulticlassLib
+    ? MulticlassLib.maxPointsPerRoundForScoring(scoringCfg)
+    : Math.max(0,...(db.points||[]).map(Number))+(db.pole?1:0)+(db.fast?1:0);
   let entrantIds=table.map(item=>item.id);
   let entrants=table.map(item=>{
-    let positions=races.map(race=>probabilityRacePosition(race,item.id,tabType)).filter(Boolean);
-    let racedDriverCount=tabType==='teams'?Math.max(0,...races.map(race=>normalizeRaceResults(race).filter(result=>result.teamId===item.id).length)):1;
+    let positions=races.map(race=>probabilityRacePosition(race,item.id,tabType,resolvedClass)).filter(Boolean);
+    let racedDriverCount=tabType==='teams'?Math.max(0,...races.map(race=>{
+      let rr=normalizeRaceResults(race).filter(result=>result.teamId===item.id);
+      if(useClass)rr=rr.filter(result=>normalizeCategory(result.classId||result.category)===resolvedClass);
+      return rr.length;
+    })):1;
     let driverCount=tabType==='teams'?Math.max(1,(item._drivers||[]).length,racedDriverCount):1;
     return {
       id:item.id,
@@ -2171,12 +2705,12 @@ function getChampionshipProbabilities(seasonId, tabType='drivers'){
       positions,
       recentPositions:positions.slice(-3),
       maxPointsPerRound:maxDriverPoints*driverCount,
-      historyScore:probabilityHistoricalScore(item.id,seasonId,tabType),
-      trackScore:probabilityTrackScore(item.id,seasonId,tabType),
-      rivalryScore:probabilityRivalryScore(item.id,seasonId,tabType,entrantIds)
+      historyScore:probabilityHistoricalScore(item.id,seasonId,tabType,resolvedClass),
+      trackScore:probabilityTrackScore(item.id,seasonId,tabType,resolvedClass),
+      rivalryScore:probabilityRivalryScore(item.id,seasonId,tabType,entrantIds,resolvedClass)
     };
   });
-  return window.MiniZRDChampionshipProbability.calculateChampionshipProbabilities({
+  const probPayload={
     entrants,
     totalRounds:Number(season.rounds)||0,
     completedRounds:races.length,
@@ -2184,33 +2718,40 @@ function getChampionshipProbabilities(seasonId, tabType='drivers'){
     fieldSize:table.length,
     category:getSeasonCategory(seasonId),
     type:tabType
-  });
+  };
+  if(useClass)probPayload.category=resolvedClass;
+  return window.MiniZRDChampionshipProbability.calculateChampionshipProbabilities(probPayload);
 }
 
-function renderChampionshipProbabilityCell(probability, seasonId, tabType){
+function renderChampionshipProbabilityCell(probability, seasonId, tabType, classFilter='GENERAL'){
+  const cf=esc(classFilter||'GENERAL');
   if(!probability||probability.insufficient){
-    return `<button class="champProbabilityButton insufficient" onclick="event.stopPropagation();showChampionshipProbabilityExplanation('${seasonId}','${tabType}','${probability?.id||''}')"><span>DATOS INSUFICIENTES</span></button>`;
+    return `<button class="champProbabilityButton insufficient" onclick="event.stopPropagation();showChampionshipProbabilityExplanation('${seasonId}','${tabType}','${probability?.id||''}','${cf}')"><span>DATOS INSUFICIENTES</span></button>`;
   }
   let value=Number(probability.roundedProbability)||0;
   let statusClass=probability.status==='champion'?' mathematical':(probability.status==='eliminated'?' eliminated':'');
   let statusLabel=probability.status==='champion'?'<small>CAMPEÓN MATEMÁTICO</small>':'';
-  return `<button class="champProbabilityButton${statusClass}" onclick="event.stopPropagation();showChampionshipProbabilityExplanation('${seasonId}','${tabType}','${probability.id}')" aria-label="Probabilidad de campeón: ${value} por ciento">
+  return `<button class="champProbabilityButton${statusClass}" onclick="event.stopPropagation();showChampionshipProbabilityExplanation('${seasonId}','${tabType}','${probability.id}','${cf}')" aria-label="Probabilidad de campeón: ${value} por ciento">
     <span class="champProbabilityValue">${value}%</span>${statusLabel}
     <span class="champProbabilityBar" aria-hidden="true"><i style="width:${value}%"></i></span>
   </button>`;
 }
 
-function showChampionshipProbabilityExplanation(seasonId,tabType,entrantId){
+function showChampionshipProbabilityExplanation(seasonId,tabType,entrantId,classFilter='GENERAL'){
   let season=db.seasons.find(item=>item.id===seasonId);
-  let probabilities=getChampionshipProbabilities(seasonId,tabType);
+  const resolvedClass=getValidatedClassTab(season,classFilter);
+  const useClass=resolvedClass!=='GENERAL';
+  let probabilities=getChampionshipProbabilities(seasonId,tabType,resolvedClass);
   let probability=probabilities.find(item=>item.id===entrantId);
-  let source=tabType==='teams'?teamStandings(seasonId):standings(seasonId);
-  let entrant=source.find(item=>item.id===entrantId);
+  let table=tabType==='teams'
+    ? (useClass?classTeamStandings(seasonId,resolvedClass):teamStandings(seasonId))
+    : (useClass?classStandings(seasonId,resolvedClass):standings(seasonId));
+  let entrant=table.find(item=>item.id===entrantId);
   if(!season||!probability||!entrant)return;
-  let table=tabType==='teams'?teamStandings(seasonId):standings(seasonId);
   let leaderPoints=table.length?Number(table[0]._s.points)||0:0;
   let gap=Math.max(0,leaderPoints-(Number(entrant._s.points)||0));
   let headline=probability.insufficient?'DATOS INSUFICIENTES':`${probability.roundedProbability}%`;
+  let scopeLabel=useClass?`CLASE ${categoryLabel(resolvedClass)}`:(isMulticlassSeason(season)?'GENERAL MULTICLASE':categoryLabel(season.category));
   let mathMessage=probability.status==='champion'?'<div class="probabilityMathNotice champion">🏆 El campeonato está asegurado matemáticamente.</div>':(probability.status==='eliminated'?'<div class="probabilityMathNotice eliminated">Sin posibilidad matemática de alcanzar al líder.</div>':'');
   let factorRows=probability.insufficient?'<p class="muted">Todavía no existen resultados suficientes. La estimación aparecerá automáticamente al registrarse la primera carrera.</p>':`<ul class="probabilityFactorList">
     <li><span>Posición y puntos actuales</span><b>${entrant._s.points} pts</b></li>
@@ -2218,26 +2759,35 @@ function showChampionshipProbabilityExplanation(seasonId,tabType,entrantId){
     <li><span>Rondas restantes</span><b>${probability.remainingRounds}</b></li>
     <li><span>Victorias / podios / poles</span><b>${entrant._s.wins} / ${entrant._s.podiums} / ${entrant._s.poles}</b></li>
     <li><span>Forma y regularidad recientes</span><b>Incluidas</b></li>
-    <li><span>Historial de ${categoryLabel(season.category)}</span><b>Complementario</b></li>
+    <li><span>Historial de ${esc(scopeLabel)}</span><b>Complementario</b></li>
     <li><span>Rendimiento en pistas restantes</span><b>Cuando existe</b></li>
   </ul>`;
   openModal(`<button class="close" onclick="closeModal()">×</button>
-    <div class="eyebrow">${tabType==='teams'?'EQUIPO':'PILOTO'} · ${categoryLabel(season.category)}</div>
+    <div class="eyebrow">${tabType==='teams'?'EQUIPO':'PILOTO'} · ${esc(scopeLabel)}</div>
     <h2 style="margin-bottom:4px">Probabilidad de Campeón: ${headline}</h2>
     <p class="muted" style="margin-top:0">${esc(entrant.name)} · ${esc(season.name)}</p>
     ${mathMessage}${factorRows}
     <p class="probabilityDisclaimer">Esta es una estimación calculada automáticamente con los datos disponibles en MINIZRD. Puede cambiar después de cada carrera.</p>`,'probabilityModal');
 }
 
-function generateStandingsHtml(seasonId, tabType, includeProbability=false){
-  let probabilities=includeProbability?getChampionshipProbabilities(seasonId,tabType):[];
+function generateStandingsHtml(seasonId, tabType, includeProbability=false, explicitClassFilter=null){
+  let season=db.seasons.find(x=>x.id===seasonId);
+  let isMulti=isMulticlassSeason(season);
+  let rawClassFilter=explicitClassFilter!==null?explicitClassFilter:(includeProbability?currentChampClassTab:currentHomeClassTab);
+  let activeClass=getValidatedClassTab(season,rawClassFilter);
+  let isClassView=isMulti&&activeClass!=='GENERAL';
+  let activeCatObj=isClassView?categoryObject(activeClass):null;
+  let classBannerHtml=isClassView&&activeCatObj
+    ? `<div class="multiclassTableHeader" style="${CategoriesLib.buildCategoryStyleVars(activeCatObj)}"><span class="mcTabDot"></span><b>Clasificación ${esc(activeCatObj.name)} (${esc(activeCatObj.acronym)})</b><span>Posiciones y puntos independientes de la clase</span></div>`
+    : '';
+  let probabilities=includeProbability?getChampionshipProbabilities(seasonId,tabType,activeClass):[];
   let probabilityMap=new Map(probabilities.map(item=>[item.id,item]));
   if(tabType === 'teams'){
-    let tst = teamStandings(seasonId);
+    let tst = isClassView ? classTeamStandings(seasonId, activeClass) : teamStandings(seasonId);
     if(!tst.length){
-      return '<div class="empty">No hay equipos registrados o puntuando en este campeonato.</div>';
+      return `${classBannerHtml}<div class="empty">No hay equipos registrados o puntuando en ${isClassView?`la categoría ${esc(activeCatObj?.acronym||activeClass)}`:'este campeonato'}.</div>`;
     }
-    return `<table class="standingsTable">
+    return `${classBannerHtml}<table class="standingsTable">
       <thead>
         <tr>
           <th style="width:45px;text-align:center">#</th>
@@ -2272,28 +2822,30 @@ function generateStandingsHtml(seasonId, tabType, includeProbability=false){
             <td style="text-align:center"><span class="standingsNum">${t._s.podiums}</span></td>
             <td style="text-align:center"><span class="standingsNum">${t._s.starts}</span></td>
             <td style="text-align:center"><span class="standingsNum">${t._s.poles}</span></td>
-            ${includeProbability?`<td class="champProbabilityCell">${renderChampionshipProbabilityCell(probabilityMap.get(t.id),seasonId,tabType)}</td>`:''}
+            ${includeProbability?`<td class="champProbabilityCell">${renderChampionshipProbabilityCell(probabilityMap.get(t.id),seasonId,tabType,activeClass)}</td>`:''}
           </tr>`;
         }).join('')}
       </tbody>
     </table>`;
   }
 
-  // Driver standings
-  let st = standings(seasonId);
+  // Driver standings (General or Independent Class)
+  let st = isClassView ? classStandings(seasonId, activeClass) : standings(seasonId);
   if(!st.length){
-    return '<div class="empty">No hay pilotos todavía en este campeonato.</div>';
+    return `${classBannerHtml}<div class="empty">No hay pilotos todavía en ${isClassView?`la categoría ${esc(activeCatObj?.acronym||activeClass)}`:'este campeonato'}.</div>`;
   }
-  return `<table class="standingsTable">
+  const showClassColumn = isMulti && !isClassView;
+  return `${classBannerHtml}<table class="standingsTable${isClassView?' standingsTableClass':''}" ${isClassView&&activeCatObj?`style="${CategoriesLib.buildCategoryStyleVars(activeCatObj)}"`:''}>
     <thead>
       <tr>
         <th style="width:45px;text-align:center">#</th>
         <th>Piloto</th>
         <th>Escudería</th>
+        ${showClassColumn?'<th style="text-align:center">Clase</th>':''}
         <th style="text-align:center">Pts</th>
         <th style="text-align:center">Vict.</th>
         <th style="text-align:center">Podios</th>
-        <th style="text-align:center">Salidas</th>
+        <th style="text-align:center">Carreras</th>
         <th style="text-align:center">Poles</th>
         ${includeProbability?'<th class="champProbabilityHeading">Probabilidad de Campeón</th>':''}
       </tr>
@@ -2306,6 +2858,8 @@ function generateStandingsHtml(seasonId, tabType, includeProbability=false){
           ${t.logo ? `<img src="${esc(t.logo)}" class="teamMiniLogo" onerror="this.style.display='none'">` : ''}
           <span class="teamCellName">${esc(t.name)}</span>
         </div>` : `<span class="muted">—</span>`;
+        let dClassId = showClassColumn ? getDriverClassInSeason(d.id, seasonId) : activeClass;
+        let classCell = showClassColumn ? `<td style="text-align:center">${getCategoryBadge(dClassId)}</td>` : '';
         return `<tr>
           <td><div class="standingsPos ${posCls}">${i + 1}</div></td>
           <td>
@@ -2318,12 +2872,13 @@ function generateStandingsHtml(seasonId, tabType, includeProbability=false){
             </div>
           </td>
           <td>${teamCell}</td>
+          ${classCell}
           <td style="text-align:center"><span class="standingsPts ${i === 0 ? 'leader' : ''}">${d._s.points}</span></td>
           <td style="text-align:center"><span class="standingsNum">${d._s.wins}</span></td>
           <td style="text-align:center"><span class="standingsNum">${d._s.podiums}</span></td>
           <td style="text-align:center"><span class="standingsNum">${d._s.starts}</span></td>
           <td style="text-align:center"><span class="standingsNum">${d._s.poles}</span></td>
-          ${includeProbability?`<td class="champProbabilityCell">${renderChampionshipProbabilityCell(probabilityMap.get(d.id),seasonId,tabType)}</td>`:''}
+          ${includeProbability?`<td class="champProbabilityCell">${renderChampionshipProbabilityCell(probabilityMap.get(d.id),seasonId,tabType,activeClass)}</td>`:''}
         </tr>`;
       }).join('')}
     </tbody>
@@ -2343,11 +2898,25 @@ function renderStandings(){
   let a = active();
   let standingsEl = document.getElementById('standings');
   let toggleEl = document.getElementById('champStandingsToggle');
+  let subtitleEl = document.getElementById('standingsSubtitle');
   if(!standingsEl) return;
   if(!a){
     standingsEl.innerHTML = '<div class="empty">Crea un campeonato para ver la clasificación.</div>';
     if(toggleEl) toggleEl.style.display = 'none';
+    if(subtitleEl) subtitleEl.textContent = '';
+    renderMulticlassTabsBar('champClassTabs', 'champClassHint', null, 'GENERAL', 'setChampClassTab');
     return;
+  }
+
+  currentChampClassTab = getValidatedClassTab(a, currentChampClassTab);
+  renderMulticlassTabsBar('champClassTabs', 'champClassHint', a, currentChampClassTab, 'setChampClassTab');
+  if(subtitleEl){
+    if(isMulticlassSeason(a)){
+      const classes = getSeasonClasses(a);
+      subtitleEl.textContent = `${getSeasonDrivers(a.id).length} pilotos · ${classes.length} categorías (${classes.map(c=>categoryLabel(c)).join(', ')})`;
+    }else{
+      subtitleEl.textContent = '';
+    }
   }
 
   let cType = a.champType || 'both';
@@ -2385,9 +2954,11 @@ function renderHomeStandings(){
   }
   if(secEl) secEl.style.display = 'block';
 
-  let catBadge = getCategoryBadge(a.category || 'GT');
-  if(titleEl) titleEl.innerHTML = `${esc(a.name)} ${catBadge}`;
-  if(subEl) subEl.textContent = `${a.year ? 'Temporada ' + esc(a.year) + ' · ' : ''}${db.races.filter(r => r.seasonId === a.id).length}/${a.rounds || '?'} rondas disputadas`;
+  currentHomeClassTab = getValidatedClassTab(a, currentHomeClassTab);
+  renderMulticlassTabsBar('homeClassTabs', 'homeClassHint', a, currentHomeClassTab, 'setHomeClassTab');
+
+  if(titleEl) titleEl.innerHTML = `${esc(a.name)} ${getSeasonCategoryBadgesHtml(a)}`;
+  if(subEl) subEl.textContent = `${a.year ? 'Temporada ' + esc(a.year) + ' · ' : ''}${db.races.filter(r => r.seasonId === a.id).length}/${a.rounds || '?'} rondas disputadas${isMulticlassSeason(a) ? ' · ' + getSeasonClasses(a).length + ' categorías' : ''}`;
 
   let cType = a.champType || 'both';
   if(toggleEl) toggleEl.style.display = 'flex';
@@ -3131,7 +3702,7 @@ function renderAdminFinishedSeasons(){
     let status=getSeasonStatus(x);
     let pCount=(x.driverIds||[]).length;
     let isActive=x.id===db.activeSeason;
-    let catBadge=getCategoryBadge(x.category);
+    let catBadge=getSeasonCategoryBadgesHtml(x);
     return `<tr>
       <td>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -3139,10 +3710,10 @@ function renderAdminFinishedSeasons(){
           ${isActive?'<span class="statusBadge activa">ACTIVA</span>':''}
           ${x.archived?'<span class="statusBadge archivado">📦 ARCHIVADO</span>':''}
           ${catBadge}
-          ${champ?`<span class="championTag" title="Campeón">🏆 ${esc(champ.name)}</span>`:''}
+          ${champ?`<span class="championTag" title="Campeón">${isMulticlassSeason(x)?'🏆 General: ':'🏆 '}${esc(champ.name)}</span>`:''}
         </div>
         <div class="muted small" style="margin-top:3px">
-          ${esc(x.year||'Año no especificado')} · ${catBadge} · ${done}/${x.rounds||'?'} rondas completadas
+          ${esc(x.year||'Año no especificado')} · ${esc(getSeasonCategoryLabelText(x))} · ${done}/${x.rounds||'?'} rondas completadas
         </div>
       </td>
       <td>
@@ -3540,17 +4111,17 @@ function renderAdmin(a){
       let status=getSeasonStatus(x);
       let pCount=(x.driverIds||[]).length;
       let isActive=x.id===db.activeSeason;
-      let catBadge=getCategoryBadge(x.category);
+      let catBadge=getSeasonCategoryBadgesHtml(x);
       return `<tr>
         <td>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <b style="font-size:15px">${esc(x.name)}</b>
             ${isActive?'<span class="statusBadge activa">ACTIVA</span>':''}
             ${catBadge}
-            ${champ?`<span class="championTag" title="Campeón">🏆 ${esc(champ.name)}</span>`:''}
+            ${champ?`<span class="championTag" title="Campeón">${isMulticlassSeason(x)?'🏆 General: ':'🏆 '}${esc(champ.name)}</span>`:''}
           </div>
           <div class="muted small" style="margin-top:3px">
-            ${esc(x.year||'Año no especificado')} · ${catBadge} · ${done}/${x.rounds||'?'} rondas
+            ${esc(x.year||'Año no especificado')} · ${esc(getSeasonCategoryLabelText(x))} · ${done}/${x.rounds||'?'} rondas
           </div>
         </td>
         <td>
@@ -3575,10 +4146,8 @@ function renderAdmin(a){
   document.getElementById('adminSeasons').innerHTML=stHtml;
   renderAdminFinishedSeasons();
 
-  let newDList=document.getElementById('newSeasonDriversList');
-  if(newDList){
-    newDList.innerHTML=db.drivers.length?db.drivers.map(d=>`<label class="addPilotItem" style="font-size:12px"><input type="checkbox" class="newSeasonDriverCb" value="${d.id}" checked>${avatar(d,'avatar')}<div style="overflow:hidden;text-overflow:ellipsis"><b>${esc(d.name)}</b><div class="muted" style="font-size:10px">${esc(d.team||'')}</div></div></label>`).join(''):'<span class="muted small">No hay pilotos registrados todavía.</span>';
-  }
+  initNewSeasonMulticlassForm();
+  renderNewSeasonDriversList();
 
   let newTeamSel = document.getElementById('newTeamSelect');
   if(newTeamSel){
@@ -3614,16 +4183,271 @@ function renderAdmin(a){
     </div>`;
   }).join('')||'<p class="muted">No hay pistas.</p>';
   syncRaceSeasonRounds();
+  syncRaceSeasonDrivers();
   renderAdminRaces();
   document.getElementById('cfgName').value=a?.name||'';
   document.getElementById('cfgRounds').value=a?.rounds||1;
   if(document.getElementById('cfgCategory'))document.getElementById('cfgCategory').value=a?.category?normalizeCategory(a.category):(CATEGORY_KEYS[0]||'GT');
   if(document.getElementById('cfgChampType'))document.getElementById('cfgChampType').value=a?.champType||'both';
   document.getElementById('cfgDesc').value=a?.desc||'';
+  syncCfgMulticlassForm(a);
   document.getElementById('pointsInput').value=db.points.join(',');
   document.getElementById('poleBonus').checked=!!db.pole;
   if(document.getElementById('fastBonus')) document.getElementById('fastBonus').checked=!!db.fast;
   renderV04(a);
+}
+
+function getMulticlassFormIds(prefix){
+  if(prefix==='cfg')return {cats:'cfgMulticlassCats',scoring:'cfgClassScoringList',genPts:'cfgGeneralPoints',genPole:'cfgGeneralPole',quick:'cfgQuickCatWrap',toggle:'cfgMulticlassToggle',panel:'cfgMulticlassConfig',single:'cfgCategory'};
+  if(prefix==='edit')return {cats:'editMulticlassCats',scoring:'editClassScoringList',genPts:'editGeneralPoints',genPole:'editGeneralPole',quick:'editQuickCatWrap',toggle:'editMulticlassToggle',panel:'editMulticlassConfig',single:'mSC'};
+  return {cats:'newSeasonMulticlassCats',scoring:'newSeasonClassScoringList',genPts:'seasonGeneralPoints',genPole:'seasonGeneralPole',quick:'newSeasonQuickCatWrap',toggle:'seasonMulticlassToggle',panel:'seasonMulticlassConfig',single:'seasonCategoryGroup'};
+}
+
+function readCurrentClassScoringDraft(prefix,fallbackMap={}){
+  const ids=getMulticlassFormIds(prefix);
+  const out={...fallbackMap};
+  document.querySelectorAll(`#${ids.scoring} [data-mc-score-cat]`).forEach(card=>{
+    const cid=card.dataset.mcScoreCat;
+    const ptsVal=card.querySelector('.mcClassPtsInput')?.value;
+    const poleVal=!!card.querySelector('.mcClassPoleInput')?.checked;
+    out[cid]={
+      points:MulticlassLib?MulticlassLib.parsePointsInput(ptsVal,db.points):db.points,
+      pole:poleVal
+    };
+  });
+  return out;
+}
+
+function getSelectedMulticlassCategories(prefix){
+  const ids=getMulticlassFormIds(prefix);
+  return [...document.querySelectorAll(`#${ids.cats} input[type="checkbox"]:checked`)].map(cb=>normalizeCategory(cb.value));
+}
+
+function renderMulticlassScoringInputs(prefix,selectedCats,existingMap={}){
+  const ids=getMulticlassFormIds(prefix);
+  const el=document.getElementById(ids.scoring);
+  if(!el)return;
+  const draft=readCurrentClassScoringDraft(prefix,existingMap);
+  if(!selectedCats.length){
+    el.innerHTML='<div class="muted small">Selecciona al menos 2 categorías para configurar sus sistemas de puntuación.</div>';
+    return;
+  }
+  el.innerHTML=selectedCats.map(cid=>{
+    const co=categoryObject(cid);
+    const cfg=draft[cid]||{points:db.points,pole:!!db.pole};
+    const ptsStr=MulticlassLib?MulticlassLib.formatPointsInput(cfg.points):(db.points||[]).join(',');
+    return `<div class="mcClassScoringCard" data-mc-score-cat="${esc(cid)}" style="${CategoriesLib.buildCategoryStyleVars(co)}">
+      <div class="mcClassScoringTitle">${getCategoryBadge(cid)} <b>${esc(co.name)}</b></div>
+      <div class="formrow" style="align-items:center;margin-top:6px">
+        <input class="mcClassPtsInput" value="${esc(ptsStr)}" placeholder="25,18,15,12,10,8,6,4,2,1" title="Puntos por posición en ${esc(co.acronym)}">
+        <label class="multiclassPoleCheck"><input type="checkbox" class="mcClassPoleInput" ${cfg.pole?'checked':''}> +1 Pole ${esc(co.acronym)}</label>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderMulticlassCategoryPicker(prefix,selectedCats,existingScoring={}){
+  const ids=getMulticlassFormIds(prefix);
+  const el=document.getElementById(ids.cats);
+  if(!el)return;
+  const selSet=new Set((selectedCats||[]).map(c=>normalizeCategory(c)));
+  const cats=getAllCategoryObjects(true).filter(c=>!c.archived||selSet.has(c.id));
+  el.innerHTML=cats.map(c=>`<label class="mcCatCheckCard ${selSet.has(c.id)?'checked':''}" style="${CategoriesLib.buildCategoryStyleVars(c)}">
+    <input type="checkbox" value="${esc(c.id)}" ${selSet.has(c.id)?'checked':''} onchange="onMulticlassCategoryToggle('${prefix}')">
+    <span class="mcTabDot"></span>
+    <span><b>${esc(c.acronym)}</b><small>${esc(c.name)}</small></span>
+  </label>`).join('');
+  renderMulticlassScoringInputs(prefix,[...selSet],existingScoring);
+}
+
+function onMulticlassCategoryToggle(prefix){
+  const ids=getMulticlassFormIds(prefix);
+  document.querySelectorAll(`#${ids.cats} .mcCatCheckCard`).forEach(lbl=>{
+    const cb=lbl.querySelector('input[type="checkbox"]');
+    lbl.classList.toggle('checked',!!cb?.checked);
+  });
+  const selected=getSelectedMulticlassCategories(prefix);
+  renderMulticlassScoringInputs(prefix,selected);
+  if(prefix==='new')renderNewSeasonDriversList();
+  if(prefix==='edit'){
+    syncCurrentEditSeasonInputs();
+    renderEditSeasonModal();
+  }
+}
+
+function toggleQuickCategoryCreator(prefix){
+  const ids=getMulticlassFormIds(prefix);
+  const wrap=document.getElementById(ids.quick);
+  if(wrap)wrap.classList.toggle('hidden');
+}
+
+async function createQuickCategoryForMulticlass(prefix){
+  if(!isAdmin)return alert('Debes iniciar sesión como administrador.');
+  const nameEl=document.getElementById(`quickCatName_${prefix}`);
+  const acroEl=document.getElementById(`quickCatAcronym_${prefix}`);
+  const colorEl=document.getElementById(`quickCatColor_${prefix}`);
+  const name=nameEl?.value.trim()||'';
+  const acronym=acroEl?.value.trim()||'';
+  const color=colorEl?.value||'#3b82f6';
+  const validation=CategoriesLib.validateCategoryInput(db,{name,acronym,color,description:`Categoría ${name}`});
+  if(!validation.ok)return alert(validation.error);
+  const id=CategoriesLib.createCategoryId();
+  const prevCats=JSON.parse(JSON.stringify(db.categories||[]));
+  const prevSelected=getSelectedMulticlassCategories(prefix);
+  const prevScoring=readCurrentClassScoringDraft(prefix);
+  const nextOrder=CategoriesLib.getAllCategories(db,true).length;
+  db.categories=[...(db.categories||[]),{
+    id,
+    name:validation.data.name,
+    acronym:validation.data.acronym,
+    color:validation.data.color,
+    description:validation.data.description,
+    competitiveWeight:validation.data.competitiveWeight,
+    icon:'',
+    className:'',
+    archived:false,
+    order:nextOrder
+  }];
+  refreshCategoryLookups();
+  const saved=await save();
+  if(!saved){
+    db.categories=prevCats;
+    refreshCategoryLookups();
+    cacheCurrentDb('rollback-category');
+    render();
+    return;
+  }
+  if(nameEl)nameEl.value='';
+  if(acroEl)acroEl.value='';
+  toggleQuickCategoryCreator(prefix);
+  const nextSelected=[...new Set([...prevSelected,id])];
+  if(prefix==='edit'){
+    const s=db.seasons.find(x=>x.id===editingSeasonId);
+    if(s){
+      s._tempMulticlass=true;
+      s._tempCategories=nextSelected;
+      s._tempClassScoring=prevScoring;
+    }
+    renderEditSeasonModal();
+  }else{
+    renderMulticlassCategoryPicker(prefix,nextSelected,prevScoring);
+    if(prefix==='new')renderNewSeasonDriversList();
+  }
+}
+
+function collectMulticlassConfigFromForm(prefix){
+  const ids=getMulticlassFormIds(prefix);
+  const isMulti=!!document.getElementById(ids.toggle)?.checked;
+  if(!isMulti)return {multiclass:false};
+  const categories=getSelectedMulticlassCategories(prefix);
+  if(categories.length<2){
+    return {error:'En un campeonato multiclase debes seleccionar al menos 2 categorías.'};
+  }
+  const genPtsRaw=document.getElementById(ids.genPts)?.value;
+  const genPole=!!document.getElementById(ids.genPole)?.checked;
+  const generalScoring={
+    points:MulticlassLib?MulticlassLib.parsePointsInput(genPtsRaw,db.points):db.points,
+    pole:genPole,
+    fast:!!db.fast
+  };
+  const draft=readCurrentClassScoringDraft(prefix);
+  const classScoring={};
+  categories.forEach(cid=>{
+    const cfg=draft[cid]||{points:db.points,pole:!!db.pole};
+    classScoring[cid]={
+      points:MulticlassLib?MulticlassLib.parsePointsInput(cfg.points,db.points):db.points,
+      pole:!!cfg.pole,
+      fast:!!db.fast
+    };
+  });
+  return {multiclass:true,categories,generalScoring,classScoring};
+}
+
+function initNewSeasonMulticlassForm(){
+  const toggle=document.getElementById('seasonMulticlassToggle');
+  const genPts=document.getElementById('seasonGeneralPoints');
+  const genPole=document.getElementById('seasonGeneralPole');
+  const catsEl=document.getElementById('newSeasonMulticlassCats');
+  if(!toggle||!catsEl)return;
+  if(genPts&&!genPts.value)genPts.value=(db.points||[]).join(',');
+  if(genPole&&!genPole.dataset.initialized){genPole.checked=!!db.pole;genPole.dataset.initialized='1';}
+  const existingSel=getSelectedMulticlassCategories('new');
+  const activeCatIds=getActiveCategoryObjects().map(c=>c.id);
+  const targetSel=existingSel.length?existingSel:activeCatIds.slice(0,Math.min(2,activeCatIds.length));
+  renderMulticlassCategoryPicker('new',targetSel);
+  toggleNewSeasonMulticlass(false);
+}
+
+function toggleNewSeasonMulticlass(rerenderDrivers=true){
+  const isMulti=!!document.getElementById('seasonMulticlassToggle')?.checked;
+  document.getElementById('seasonCategoryGroup')?.classList.toggle('hidden',isMulti);
+  document.getElementById('seasonMulticlassConfig')?.classList.toggle('hidden',!isMulti);
+  if(isMulti){
+    const sel=getSelectedMulticlassCategories('new');
+    if(!sel.length){
+      const activeCatIds=getActiveCategoryObjects().map(c=>c.id);
+      renderMulticlassCategoryPicker('new',activeCatIds.slice(0,Math.min(2,activeCatIds.length)));
+    }
+  }
+  if(rerenderDrivers)renderNewSeasonDriversList();
+}
+
+function renderNewSeasonDriversList(){
+  const newDList=document.getElementById('newSeasonDriversList');
+  if(!newDList)return;
+  const isMulti=!!document.getElementById('seasonMulticlassToggle')?.checked;
+  const selectedClasses=isMulti?getSelectedMulticlassCategories('new'):[];
+  const prevChecked=new Map([...newDList.querySelectorAll('.newSeasonDriverCb')].map(cb=>[cb.value,cb.checked]));
+  const prevClasses=new Map([...newDList.querySelectorAll('.newSeasonDriverClassSel')].map(sel=>[sel.dataset.driverId,sel.value]));
+  newDList.innerHTML=db.drivers.length?db.drivers.map(d=>{
+    const checked=prevChecked.size?(prevChecked.get(d.id)!==false):true;
+    let classSelectHtml='';
+    if(isMulti&&selectedClasses.length){
+      const profCat=getDriverProfileCategory(d.id);
+      const curClass=prevClasses.get(d.id)&&(selectedClasses.includes(prevClasses.get(d.id)))
+        ? prevClasses.get(d.id)
+        : (selectedClasses.includes(profCat)?profCat:selectedClasses[0]);
+      classSelectHtml=`<select class="newSeasonDriverClassSel" data-driver-id="${esc(d.id)}" onclick="event.stopPropagation()">${selectedClasses.map(cid=>{
+        const co=categoryObject(cid);
+        return `<option value="${esc(cid)}" ${cid===curClass?'selected':''}>${esc(co.acronym)}</option>`;
+      }).join('')}</select>`;
+    }
+    return `<label class="addPilotItem" style="font-size:12px"><input type="checkbox" class="newSeasonDriverCb" value="${d.id}" ${checked?'checked':''}>${avatar(d,'avatar')}<div style="overflow:hidden;text-overflow:ellipsis;flex:1"><b>${esc(d.name)}</b><div class="muted" style="font-size:10px">${esc(d.team||'')}</div>${classSelectHtml}</div></label>`;
+  }).join(''):'<span class="muted small">No hay pilotos registrados todavía.</span>';
+}
+
+function syncCfgMulticlassForm(a){
+  const toggle=document.getElementById('cfgMulticlassToggle');
+  const panel=document.getElementById('cfgMulticlassConfig');
+  const single=document.getElementById('cfgCategory');
+  if(!toggle||!panel)return;
+  const isMulti=isMulticlassSeason(a);
+  toggle.checked=isMulti;
+  panel.classList.toggle('hidden',!isMulti);
+  if(single)single.classList.toggle('hidden',isMulti);
+  const genCfg=MulticlassLib?MulticlassLib.getGeneralScoringConfig(a,db):{points:db.points,pole:db.pole};
+  const genPts=document.getElementById('cfgGeneralPoints');
+  const genPole=document.getElementById('cfgGeneralPole');
+  if(genPts)genPts.value=MulticlassLib?MulticlassLib.formatPointsInput(genCfg.points):(db.points||[]).join(',');
+  if(genPole)genPole.checked=!!genCfg.pole;
+  const selCats=isMulti?getSeasonClasses(a):getActiveCategoryObjects().map(c=>c.id).slice(0,2);
+  renderMulticlassCategoryPicker('cfg',selCats,a?.classScoring||{});
+}
+
+function toggleCfgMulticlass(){
+  const isMulti=!!document.getElementById('cfgMulticlassToggle')?.checked;
+  document.getElementById('cfgMulticlassConfig')?.classList.toggle('hidden',!isMulti);
+  document.getElementById('cfgCategory')?.classList.toggle('hidden',isMulti);
+  if(isMulti){
+    const sel=getSelectedMulticlassCategories('cfg');
+    if(sel.length<2){
+      const a=active();
+      const base=a?.category?[normalizeCategory(a.category)]:[];
+      const activeIds=getActiveCategoryObjects().map(c=>c.id);
+      const merged=[...new Set([...base,...activeIds])].slice(0,Math.max(2,base.length));
+      renderMulticlassCategoryPicker('cfg',merged,a?.classScoring||{});
+    }
+  }
 }
 
 function toggleAllInitialDrivers(checked){
@@ -3634,9 +4458,19 @@ async function addSeason(){
   let n=seasonName.value.trim(),rounds=Number(seasonRounds.value)||0;
   if(!n)return alert('Escribe el nombre del campeonato');
   if(rounds<1)return alert('Indica cuántas rondas tendrá el campeonato.');
-  let catEl=document.querySelector('input[name="seasonCategoryRadio"]:checked');
-  let cat=catEl?catEl.value.trim():'';
-  if(!cat)return alert('Debes seleccionar una categoría oficial.');
+  const mcCfg=collectMulticlassConfigFromForm('new');
+  if(mcCfg.error)return alert(mcCfg.error);
+  let cat='';
+  let categories=[];
+  if(mcCfg.multiclass){
+    categories=mcCfg.categories;
+    cat=`MULTICLASE: ${categories.map(c=>categoryLabel(c)).join(' / ')}`;
+  }else{
+    let catEl=document.querySelector('input[name="seasonCategoryRadio"]:checked');
+    cat=catEl?catEl.value.trim():'';
+    if(!cat)return alert('Debes seleccionar una categoría oficial.');
+    categories=[normalizeCategory(cat)];
+  }
   let champType=document.getElementById('seasonChampType')?.value||'both';
   let id='s'+Date.now();
   let selectedDrivers=[...document.querySelectorAll('.newSeasonDriverCb:checked')].map(cb=>cb.value);
@@ -3645,14 +4479,47 @@ async function addSeason(){
   let image=await fileToDataURL(document.getElementById('seasonImageV04')?.files?.[0]);
   let year=seasonYear.value.trim();
   let driverTeams={};
+  let driverClasses={};
   selectedDrivers.forEach(did=>{
     let d=driver(did);
     driverTeams[did]=(d?.teamId && db.teams.some(t=>t.id===d.teamId))?d.teamId:null;
+    if(mcCfg.multiclass){
+      const selEl=document.querySelector(`.newSeasonDriverClassSel[data-driver-id="${did}"]`);
+      const chosen=selEl?.value&&categories.includes(normalizeCategory(selEl.value))?normalizeCategory(selEl.value):null;
+      const profCat=getDriverProfileCategory(did);
+      driverClasses[did]=chosen||(categories.includes(profCat)?profCat:categories[0]);
+    }
   });
   let previousActiveSeason=db.activeSeason;
   let previousCategories=new Map(selectedDrivers.map(did=>[did,[...(driver(did)?.categories||[])]]));
-  db.seasons.push({id,name:n,year,rounds,category:normalizeCategory(cat),desc,rules,image,schedule:[],champType,driverIds:selectedDrivers,driverTeams,archived:false});
-  selectedDrivers.forEach(did=>{let d=driver(did);if(d){d.categories=[...new Set([...(d.categories||[]),normalizeCategory(cat)])]}});
+  const newSeasonObj={
+    id,
+    name:n,
+    year,
+    rounds,
+    category:categories[0],
+    categories,
+    multiclass:!!mcCfg.multiclass,
+    generalScoring:mcCfg.multiclass?mcCfg.generalScoring:null,
+    classScoring:mcCfg.multiclass?mcCfg.classScoring:{},
+    driverClasses,
+    desc,
+    rules,
+    image,
+    schedule:[],
+    champType,
+    driverIds:selectedDrivers,
+    driverTeams,
+    archived:false
+  };
+  db.seasons.push(newSeasonObj);
+  selectedDrivers.forEach(did=>{
+    let d=driver(did);
+    if(d){
+      const dCat=mcCfg.multiclass?driverClasses[did]:categories[0];
+      d.categories=[...new Set([...(d.categories||[]),normalizeCategory(dCat)])];
+    }
+  });
   db.activeSeason=id;
   const saved=await save();
   if(!saved){
@@ -3664,6 +4531,10 @@ async function addSeason(){
     return;
   }
   seasonName.value=seasonYear.value=seasonRounds.value=seasonDesc.value='';
+  if(document.getElementById('seasonMulticlassToggle')){
+    document.getElementById('seasonMulticlassToggle').checked=false;
+    toggleNewSeasonMulticlass(true);
+  }
   const defaultResetCat=CATEGORY_KEYS.includes('GT')?'GT':(CATEGORY_KEYS[0]||'GT');
   document.querySelectorAll('input[name="seasonCategoryRadio"]').forEach(r=>{r.checked=(r.value===defaultResetCat);});
   if(typeof updateCatRadioStyle==='function')updateCatRadioStyle();
@@ -4070,7 +4941,36 @@ function editSeason(id){
   editingSeasonId=id;
   editingSeasonParticipants=Array.isArray(s.driverIds)?[...s.driverIds]:db.drivers.map(d=>d.id);
   addPilotDrawerOpen=false;
+  delete s._tempMulticlass;
+  delete s._tempCategories;
+  delete s._tempGeneralPoints;
+  delete s._tempGeneralPole;
+  delete s._tempClassScoring;
   renderEditSeasonModal();
+}
+
+function toggleEditSeasonMulticlass(){
+  syncCurrentEditSeasonInputs();
+  renderEditSeasonModal();
+}
+
+function setSeasonDriverClass(seasonId, driverId, classId){
+  let s=db.seasons.find(x=>x.id===seasonId);
+  if(!s)return;
+  if(!s.driverClasses||typeof s.driverClasses!=='object')s.driverClasses={};
+  const norm=normalizeCategory(classId);
+  s.driverClasses[driverId]=norm;
+  db.races.filter(r=>r.seasonId===seasonId).forEach(r=>{
+    (r.results||r.grid||[]).forEach(x=>{
+      if(x&&typeof x==='object'&&x.driverId===driverId){
+        x.classId=norm;
+        x.category=norm;
+      }
+    });
+  });
+  let d=driver(driverId);
+  if(d)d.categories=[...new Set([...(d.categories||[]),norm])];
+  save();
 }
 
 function renderEditSeasonModal(){
@@ -4080,6 +4980,15 @@ function renderEditSeasonModal(){
   let done=db.races.filter(r=>r.seasonId===s.id).length;
   let enrolledDrivers=editingSeasonParticipants.map(id=>driver(id)).filter(Boolean);
   let availableDrivers=db.drivers.filter(d=>!editingSeasonParticipants.includes(d.id));
+  const isMulti=s._tempMulticlass!==undefined?Boolean(s._tempMulticlass):isMulticlassSeason(s);
+  const activeCatIds=getActiveCategoryObjects().map(c=>c.id);
+  const selectedClasses=s._tempCategories
+    ? s._tempCategories
+    : (isMulticlassSeason(s)?getSeasonClasses(s):[...new Set([normalizeCategory(s.category||'GT'),...activeCatIds])].slice(0,Math.max(2,1)));
+  const genCfg=MulticlassLib?MulticlassLib.getGeneralScoringConfig(s,db):{points:db.points,pole:db.pole};
+  const genPtsStr=s._tempGeneralPoints!==undefined?s._tempGeneralPoints:(MulticlassLib?MulticlassLib.formatPointsInput(genCfg.points):(db.points||[]).join(','));
+  const genPoleVal=s._tempGeneralPole!==undefined?Boolean(s._tempGeneralPole):Boolean(genCfg.pole);
+  const scoringMap=s._tempClassScoring||s.classScoring||{};
 
   openModal(`
     <button class="close" onclick="closeModal()">×</button>
@@ -4088,6 +4997,7 @@ function renderEditSeasonModal(){
       <span class="statusBadge ${status.cls}">${status.icon} ${status.text} (${done}/${s.rounds||'?'} rondas)</span>
       ${s.id===db.activeSeason?'<span class="statusBadge activa">ACTIVA</span>':''}
       ${s.archived?'<span class="statusBadge archivado">📦 ARCHIVADO</span>':''}
+      ${isMulti?'<span class="multiclassBadge">MULTICLASE</span>':''}
     </div>
 
     <!-- Sección 1: Información del campeonato -->
@@ -4108,7 +5018,7 @@ function renderEditSeasonModal(){
           <label class="small muted">Rondas totales</label>
           <input id="mSR" type="number" min="1" value="${s._tempRounds!=null?s._tempRounds:(s.rounds||1)}" placeholder="Rondas">
         </div>
-        <div style="flex:1.5;min-width:150px">
+        <div style="flex:1.5;min-width:150px" class="${isMulti?'hidden':''}">
           <label class="small muted">Categoría (obligatoria)</label>
           <select id="mSC">
             ${(()=>{
@@ -4121,6 +5031,38 @@ function renderEditSeasonModal(){
           </select>
         </div>
       </div>
+
+      <div class="multiclassToggleBox" style="margin-top:10px">
+        <label class="multiclassToggleLabel">
+          <input type="checkbox" id="editMulticlassToggle" ${isMulti?'checked':''} onchange="toggleEditSeasonMulticlass()">
+          <span><b>🏁 Formato Multiclase</b><small>Compiten varias categorías en las mismas carreras con clasificación general + clasificaciones independientes por clase.</small></span>
+        </label>
+      </div>
+      <div id="editMulticlassConfig" class="multiclassConfigPanel ${isMulti?'':'hidden'}">
+        <div class="multiclassConfigHead">
+          <div><b>Categorías del campeonato (mínimo 2)</b></div>
+          <button type="button" class="btn secondary" style="padding:5px 10px;font-size:11px" onclick="toggleQuickCategoryCreator('edit')">+ Crear categoría rápida</button>
+        </div>
+        <div id="editQuickCatWrap" class="quickCatBox hidden">
+          <div class="formrow">
+            <input id="quickCatName_edit" placeholder="Nombre (ej. PRO)">
+            <input id="quickCatAcronym_edit" placeholder="Siglas (ej. PRO)" maxlength="16">
+            <input id="quickCatColor_edit" type="color" value="#3b82f6" style="width:54px;padding:4px">
+            <button type="button" class="btn green" style="padding:7px 12px;font-size:12px" onclick="createQuickCategoryForMulticlass('edit')">Guardar categoría</button>
+          </div>
+        </div>
+        <div id="editMulticlassCats" class="multiclassCatsGrid"></div>
+        <div class="multiclassScoringSection">
+          <div class="multiclassScoringHead"><b>📊 Sistema de puntuación general</b></div>
+          <div class="formrow" style="align-items:center">
+            <input id="editGeneralPoints" value="${esc(genPtsStr)}" placeholder="25,18,15,12,10,8,6,4,2,1">
+            <label class="multiclassPoleCheck"><input type="checkbox" id="editGeneralPole" ${genPoleVal?'checked':''}> +1 por pole general</label>
+          </div>
+          <div class="multiclassScoringHead" style="margin-top:12px"><b>🎯 Sistemas de puntuación independientes por categoría</b></div>
+          <div id="editClassScoringList" class="multiclassScoringGrid"></div>
+        </div>
+      </div>
+
       <div style="margin-top:10px">
         <label class="small muted">Descripción breve</label>
         <textarea id="mSD" placeholder="Descripción del torneo" style="min-height:70px">${esc(s._tempDesc!=null?s._tempDesc:(s.desc||''))}</textarea>
@@ -4135,7 +5077,7 @@ function renderEditSeasonModal(){
       <div class="editSectionTitle">
         <div>
           <h3>🏎️ Pilotos participantes (${enrolledDrivers.length})</h3>
-          <p class="muted small" style="margin:3px 0 0">Solo estos pilotos aparecen en la tabla de clasificación. Puedes añadir pilotos en cualquier momento.</p>
+          <p class="muted small" style="margin:3px 0 0">Solo estos pilotos aparecen en la tabla de clasificación.${isMulti?' Asigna la categoría de cada piloto para su clasificación de clase.':''}</p>
         </div>
         <button type="button" class="btn ${addPilotDrawerOpen?'secondary':'green'}" style="padding:8px 14px;font-size:13px" onclick="toggleAddPilotDrawer()">
           ${addPilotDrawerOpen?'✕ Cerrar selector':'+ Añadir piloto'}
@@ -4179,6 +5121,21 @@ function renderEditSeasonModal(){
         ${enrolledDrivers.length?enrolledDrivers.map(d=>{
           let currentTeamId = (s.driverTeams && s.driverTeams[d.id] !== undefined) ? s.driverTeams[d.id] : (d.teamId || null);
           let teamOpts = '<option value="">(Sin equipo en este torneo)</option>' + (db.teams||[]).filter(t=>!isNoTeamName(t.name)).map(t=>`<option value="${t.id}" ${currentTeamId===t.id?'selected':''}>🏎️ ${esc(t.name)}</option>`).join('');
+          let classSelectHtml = '';
+          if(isMulti && selectedClasses.length){
+            const curClass = (s.driverClasses && s.driverClasses[d.id] && selectedClasses.includes(normalizeCategory(s.driverClasses[d.id])))
+              ? normalizeCategory(s.driverClasses[d.id])
+              : (selectedClasses.includes(getDriverProfileCategory(d.id)) ? getDriverProfileCategory(d.id) : selectedClasses[0]);
+            const co = categoryObject(curClass);
+            classSelectHtml = `<div style="margin-top:4px">
+              <select class="participantClassSelect" data-driver-id="${esc(d.id)}" onchange="setSeasonDriverClass('${s.id}','${d.id}',this.value)" style="background:#090d13;color:${esc(co.color)};border:1px solid ${esc(co.color)}66;font-size:11px;font-weight:800;padding:3px 6px;border-radius:6px;width:100%;max-width:190px">
+                ${selectedClasses.map(cid=>{
+                  const cObj=categoryObject(cid);
+                  return `<option value="${esc(cid)}" ${cid===curClass?'selected':''}>Clase: ${esc(cObj.acronym)} (${esc(cObj.name)})</option>`;
+                }).join('')}
+              </select>
+            </div>`;
+          }
           return `<div class="participantCard">
             <div class="participantInfo" style="width:100%">
               ${avatar(d,'avatar')}
@@ -4189,6 +5146,7 @@ function renderEditSeasonModal(){
                     ${teamOpts}
                   </select>
                 </div>
+                ${classSelectHtml}
               </div>
             </div>
             <button type="button" class="removeParticipantBtn" title="Quitar del campeonato" onclick="removePilotFromSeason('${d.id}')">✕</button>
@@ -4206,6 +5164,9 @@ function renderEditSeasonModal(){
       </div>
     </div>
   `);
+  if(isMulti){
+    renderMulticlassCategoryPicker('edit',selectedClasses,scoringMap);
+  }
 }
 
 function setSeasonDriverTeam(seasonId, driverId, teamId){
@@ -4232,11 +5193,20 @@ function syncCurrentEditSeasonInputs(){
   let sr=document.getElementById('mSR')?.value;
   let sc=document.getElementById('mSC')?.value;
   let sd=document.getElementById('mSD')?.value;
+  let mcToggle=document.getElementById('editMulticlassToggle');
+  let genPts=document.getElementById('editGeneralPoints')?.value;
+  let genPole=document.getElementById('editGeneralPole');
   if(sn!==undefined)s._tempName=sn;
   if(sy!==undefined)s._tempYear=sy;
   if(sr!==undefined)s._tempRounds=sr;
   if(sc!==undefined)s._tempCategory=sc;
   if(sd!==undefined)s._tempDesc=sd;
+  if(mcToggle!==undefined&&mcToggle!==null)s._tempMulticlass=!!mcToggle.checked;
+  if(genPts!==undefined)s._tempGeneralPoints=genPts;
+  if(genPole!==undefined&&genPole!==null)s._tempGeneralPole=!!genPole.checked;
+  const selCats=getSelectedMulticlassCategories('edit');
+  if(selCats.length)s._tempCategories=selCats;
+  s._tempClassScoring=readCurrentClassScoringDraft('edit',s._tempClassScoring||s.classScoring||{});
 }
 
 function toggleAddPilotDrawer(){
@@ -4293,6 +5263,8 @@ function filterAvailablePilots(query){
 async function updateSeason(id){
   let s=db.seasons.find(x=>x.id===id);
   if(!s)return;
+  const mcCfg=collectMulticlassConfigFromForm('edit');
+  if(mcCfg.error)return alert(mcCfg.error);
   let sn=document.getElementById('mSN')?.value.trim()||s._tempName||s.name;
   let sy=document.getElementById('mSY')?.value.trim();
   if(sy===undefined)sy=s._tempYear||s.year||'';
@@ -4306,21 +5278,51 @@ async function updateSeason(id){
   delete s._tempRounds;
   delete s._tempCategory;
   delete s._tempDesc;
+  delete s._tempMulticlass;
+  delete s._tempCategories;
+  delete s._tempGeneralPoints;
+  delete s._tempGeneralPole;
+  delete s._tempClassScoring;
 
   s.name=sn;
   s.year=sy;
   s.rounds=Math.max(1,sr);
-  s.category=normalizeCategory(sc);
+  if(mcCfg.multiclass){
+    s.multiclass=true;
+    s.categories=mcCfg.categories;
+    s.category=mcCfg.categories[0];
+    s.generalScoring=mcCfg.generalScoring;
+    s.classScoring=mcCfg.classScoring;
+    if(!s.driverClasses||typeof s.driverClasses!=='object')s.driverClasses={};
+    document.querySelectorAll('.participantClassSelect').forEach(sel=>{
+      const did=sel.dataset.driverId;
+      if(did&&mcCfg.categories.includes(normalizeCategory(sel.value))){
+        s.driverClasses[did]=normalizeCategory(sel.value);
+      }
+    });
+  }else{
+    s.multiclass=false;
+    s.category=normalizeCategory(sc);
+    s.categories=[s.category];
+    s.generalScoring=null;
+    s.classScoring={};
+  }
   syncSeasonCategoryToResults(s.id);
   s.desc=sd;
   s.rules=document.getElementById('mSRules')?.value.trim()||s.rules||sd;
   let seasonImageFile=document.getElementById('mSImage')?.files?.[0];if(seasonImageFile)s.image=await fileToDataURL(seasonImageFile);
   s.driverIds=[...editingSeasonParticipants];
-  s.driverIds.forEach(did=>{let d=driver(did);if(d)d.categories=[...new Set([...(d.categories||[]),s.category])]});
+  s.driverIds.forEach(did=>{
+    let d=driver(did);
+    if(d){
+      const dCat=s.multiclass?getDriverClassInSeason(did,s):s.category;
+      d.categories=[...new Set([...(d.categories||[]),normalizeCategory(dCat)])];
+    }
+  });
 
   closeModal();
   save();
-  alert(`Campeonato "${s.name}" (${s.category}) actualizado correctamente (${s.driverIds.length} pilotos participantes).`);
+  alert(`Campeonato "${s.name}" (${getSeasonCategoryLabelText(s)}) actualizado correctamente (${s.driverIds.length} pilotos participantes).`);
 }
 
 async function deleteSeason(id){
@@ -4345,13 +5347,28 @@ async function deleteSeason(id){
 function saveChamp(){
   let a=active();
   if(!a)return alert('No hay campeonato seleccionado. Crea uno primero.');
+  const mcCfg=collectMulticlassConfigFromForm('cfg');
+  if(mcCfg.error)return alert(mcCfg.error);
   let rounds=Number(cfgRounds.value)||a.rounds||1;
   a.name=cfgName.value.trim()||a.name;
   a.rounds=Math.max(1,rounds);
-  if(document.getElementById('cfgCategory')){
-    let cat=document.getElementById('cfgCategory').value.trim();
-    a.category=normalizeCategory(cat);
+  if(mcCfg.multiclass){
+    a.multiclass=true;
+    a.categories=mcCfg.categories;
+    a.category=mcCfg.categories[0];
+    a.generalScoring=mcCfg.generalScoring;
+    a.classScoring=mcCfg.classScoring;
     syncSeasonCategoryToResults(a.id);
+  }else{
+    a.multiclass=false;
+    a.generalScoring=null;
+    a.classScoring={};
+    if(document.getElementById('cfgCategory')){
+      let cat=document.getElementById('cfgCategory').value.trim();
+      a.category=normalizeCategory(cat);
+      a.categories=[a.category];
+      syncSeasonCategoryToResults(a.id);
+    }
   }
   let newChampType = document.getElementById('cfgChampType')?.value || a.champType || 'both';
   if(newChampType !== a.champType){
@@ -5381,77 +6398,237 @@ function getDriverSelectOptions(selectedId='',seasonId=null){
   return html;
 }
 
+function getRaceClassSelectOptions(season,selectedClassId=''){
+  const classes=getSeasonClasses(season);
+  const sel=selectedClassId&&classes.includes(normalizeCategory(selectedClassId))?normalizeCategory(selectedClassId):classes[0];
+  return classes.map(cid=>{
+    const co=categoryObject(cid);
+    return `<option value="${esc(cid)}" ${cid===sel?'selected':''}>${esc(co.acronym)}</option>`;
+  }).join('');
+}
+
+function updateRaceBuilderLayout(containerId,headId,season){
+  const isMulti=isMulticlassSeason(season);
+  const head=document.getElementById(headId);
+  const box=head?.closest('.raceBuilder');
+  if(box)box.classList.toggle('is-multiclass',isMulti);
+  if(head){
+    head.innerHTML=isMulti
+      ? '<div>#</div><div>Piloto</div><div>Clase</div><div class="teamCol">Equipo</div><div>Pos. Gen.</div><div>Pts Gen. / Clase</div><div>Extra</div><div></div>'
+      : '<div>#</div><div>Piloto</div><div class="teamCol">Equipo</div><div>Posición</div><div>Puntos</div><div>Extra</div><div></div>';
+  }
+}
+
+function recomputeRaceBuilderPoints(containerSelector='#gridEditor',modalMode=false,seasonIdOverride=null){
+  const sId=seasonIdOverride||document.getElementById('raceSeason')?.value||db.activeSeason;
+  const s=db.seasons.find(x=>x.id===sId);
+  const isMulti=isMulticlassSeason(s);
+  const rows=[...document.querySelectorAll(containerSelector+' .raceRow')];
+  const selDriver=modalMode?'.modalDriver':'.gridDriver';
+  const selClass=modalMode?'.modalClass':'.gridClass';
+  const selPos=modalMode?'.modalPosition':'.gridPosition';
+  const selPole=modalMode?'.modalPole':'.gridPole';
+  const selClassPole=modalMode?'.modalClassPole':'.gridClassPole';
+  const selFast=modalMode?'.modalFast':'.gridFast';
+  const selPts=modalMode?'.modalPoints':'.gridPointsDisplay';
+
+  if(!isMulti){
+    rows.forEach(row=>{
+      const pos=Number(row.querySelector(selPos)?.value)||0;
+      const pole=!!row.querySelector(selPole)?.checked;
+      const fast=!!row.querySelector(selFast)?.checked;
+      const disp=row.querySelector(selPts);
+      if(disp)disp.textContent=pos?pointsForSeasonPosition(s,pos,pole,fast,null):'—';
+    });
+    return;
+  }
+
+  const parsed=rows.map((row,idx)=>({
+    row,
+    idx,
+    driverId:row.querySelector(selDriver)?.value||'',
+    classId:normalizeCategory(row.querySelector(selClass)?.value||getSeasonClasses(s)[0]||'GT'),
+    position:Number(row.querySelector(selPos)?.value)||0,
+    pole:!!row.querySelector(selPole)?.checked,
+    classPole:!!row.querySelector(selClassPole)?.checked,
+    fast:!!row.querySelector(selFast)?.checked
+  }));
+  const validPos=parsed.filter(x=>x.position>0).sort((a,b)=>a.position-b.position||a.idx-b.idx);
+  const classCounters=new Map();
+  const classPosMap=new Map();
+  validPos.forEach(item=>{
+    const cPos=(classCounters.get(item.classId)||0)+1;
+    classCounters.set(item.classId,cPos);
+    classPosMap.set(item.row,cPos);
+  });
+  parsed.forEach(item=>{
+    const disp=item.row.querySelector(selPts);
+    const classSel=item.row.querySelector(selClass);
+    const co=categoryObject(item.classId);
+    if(classSel&&co){
+      classSel.style.color=co.color||'#fff';
+      classSel.style.borderColor=(co.color||'#344052')+'88';
+    }
+    if(!disp)return;
+    if(!item.position){
+      disp.innerHTML='—';
+      return;
+    }
+    const genPts=pointsForSeasonPosition(s,item.position,item.pole,item.fast,null);
+    const cPos=classPosMap.get(item.row)||1;
+    const clsPts=pointsForSeasonPosition(s,cPos,item.classPole,item.fast,item.classId);
+    disp.innerHTML=`<span>Gen: <b>${genPts}</b></span><small style="color:${esc(co.color)}">${cPos}.º ${esc(co.acronym)}: <b>${clsPts}</b></small>`;
+  });
+}
+
 function syncRaceSeasonDrivers(){
   syncRaceSeasonRounds();
   renderAdminRaces();
+  const sId=document.getElementById('raceSeason')?.value||db.activeSeason;
+  const s=db.seasons.find(x=>x.id===sId);
+  const isMulti=isMulticlassSeason(s);
+  updateRaceBuilderLayout('gridEditor','raceBuilderHead',s);
+  const existingRows=[...document.querySelectorAll('#gridEditor .raceRow')].map(r=>({
+    driverId:r.querySelector('.gridDriver')?.value||'',
+    classId:r.querySelector('.gridClass')?.value||'',
+    position:r.querySelector('.gridPosition')?.value||'',
+    pole:!!r.querySelector('.gridPole')?.checked,
+    classPole:!!r.querySelector('.gridClassPole')?.checked,
+    fast:!!r.querySelector('.gridFast')?.checked,
+    time:r.querySelector('.gridTime')?.value||''
+  }));
+  const editor=document.getElementById('gridEditor');
+  if(!editor)return;
+  const hasMismatch=existingRows.length>0&&Boolean(editor.querySelector('.gridClass'))!==isMulti;
+  if(hasMismatch){
+    editor.innerHTML='';
+    existingRows.forEach(row=>addGridRow(row.driverId,row.position,'',row.pole,row.fast,row.time,row.classId,row.classPole));
+    return;
+  }
   document.querySelectorAll('#gridEditor .gridDriver').forEach(sel=>{
     let currentVal=sel.value;
     sel.innerHTML=getDriverSelectOptions(currentVal);
     sel.value=currentVal;
   });
+  if(isMulti){
+    document.querySelectorAll('#gridEditor .gridClass').forEach(sel=>{
+      let currentVal=sel.value;
+      sel.innerHTML=getRaceClassSelectOptions(s,currentVal);
+    });
+  }
+  recomputeRaceBuilderPoints('#gridEditor',false,sId);
 }
 
-function addGridRow(id='',position='',points='',pole=false,fast=false,time=''){
+function addGridRow(id='',position='',points='',pole=false,fast=false,time='',classId='',classPole=undefined){
+  const sId=document.getElementById('raceSeason')?.value||db.activeSeason;
+  const s=db.seasons.find(x=>x.id===sId);
+  const isMulti=isMulticlassSeason(s);
+  updateRaceBuilderLayout('gridEditor','raceBuilderHead',s);
+  const resolvedClass=isMulti?(classId||getDriverClassInSeason(id,s)):(s?.category||'GT');
+  const resolvedClassPole=classPole!==undefined?Boolean(classPole):Boolean(pole);
   let div=document.createElement('div');
-  div.className='raceRow';
-  div.innerHTML=`<div class="racePos rowNo"></div><select class="gridDriver" onchange="syncRaceRow(this)">${getDriverSelectOptions(id)}</select><div class="teamCol muted small rowTeam">—</div><input class="gridPosition" type="number" min="1" placeholder="1" value="${position||''}" oninput="syncRacePoints(this)"><div class="gridPointsDisplay badge">${position?pointsForPosition(position,pole,fast):'—'}</div><div class="small extraText"><input class="gridTime resultTimeInput" value="${esc(time)}" placeholder="Tiempo"><label title="Pole"><input type="checkbox" class="gridPole" ${pole?'checked':''} onchange="syncRacePoints(this)"> P</label></div><button class="btn danger" style="padding:7px 9px" onclick="this.parentElement.remove();renumberRaceRows()">×</button>`;
+  div.className='raceRow'+(isMulti?' is-multiclass':'');
+  div.innerHTML=isMulti
+    ? `<div class="racePos rowNo"></div><select class="gridDriver" onchange="syncRaceRow(this)">${getDriverSelectOptions(id)}</select><select class="gridClass" onchange="syncRacePoints(this)">${getRaceClassSelectOptions(s,resolvedClass)}</select><div class="teamCol muted small rowTeam">—</div><input class="gridPosition" type="number" min="1" placeholder="1" value="${position||''}" oninput="syncRacePoints(this)"><div class="gridPointsDisplay badge mcDualPtsBadge">—</div><div class="small extraText"><input class="gridTime resultTimeInput" value="${esc(time)}" placeholder="Tiempo"><label title="Pole General"><input type="checkbox" class="gridPole" ${pole?'checked':''} onchange="syncRacePoints(this)"> P</label><label title="Pole de Clase"><input type="checkbox" class="gridClassPole" ${resolvedClassPole?'checked':''} onchange="syncRacePoints(this)"> PC</label></div><button class="btn danger" style="padding:7px 9px" onclick="this.parentElement.remove();renumberRaceRows();recomputeRaceBuilderPoints('#gridEditor',false)">×</button>`
+    : `<div class="racePos rowNo"></div><select class="gridDriver" onchange="syncRaceRow(this)">${getDriverSelectOptions(id)}</select><div class="teamCol muted small rowTeam">—</div><input class="gridPosition" type="number" min="1" placeholder="1" value="${position||''}" oninput="syncRacePoints(this)"><div class="gridPointsDisplay badge">${position?pointsForSeasonPosition(s,position,pole,fast):'—'}</div><div class="small extraText"><input class="gridTime resultTimeInput" value="${esc(time)}" placeholder="Tiempo"><label title="Pole"><input type="checkbox" class="gridPole" ${pole?'checked':''} onchange="syncRacePoints(this)"> P</label></div><button class="btn danger" style="padding:7px 9px" onclick="this.parentElement.remove();renumberRaceRows()">×</button>`;
   gridEditor.appendChild(div);
-  syncRaceRow(div.querySelector('.gridDriver'));
+  syncRaceRow(div.querySelector('.gridDriver'),Boolean(classId));
   renumberRaceRows();
+  recomputeRaceBuilderPoints('#gridEditor',false,sId);
 }
 
 function syncRacePoints(el){
-  let row=el?.closest('.raceRow');
-  if(!row)return;
-  let pos=Number(row.querySelector('.gridPosition')?.value)||0;
-  let pole=!!row.querySelector('.gridPole')?.checked,fast=!!row.querySelector('.gridFast')?.checked;
-  row.querySelector('.gridPointsDisplay').textContent=pos?pointsForPosition(pos,pole,fast):'—';
+  const row=el?.closest('.raceRow');
+  if(row&&el?.classList?.contains('gridPole')&&el.checked){
+    const cp=row.querySelector('.gridClassPole');
+    if(cp&&!cp.checked)cp.checked=true;
+  }
+  recomputeRaceBuilderPoints('#gridEditor',false);
 }
 
-function syncRaceRow(el){
+function syncRaceRow(el,keepClass=false){
   let row=el?.closest('.raceRow');
   if(!row)return;
-  let d=driver(row.querySelector('select')?.value);
+  let dId=row.querySelector('.gridDriver,.modalDriver')?.value;
+  let d=driver(dId);
   row.querySelector('.rowTeam').textContent=d?.team||'—';
+  const classSel=row.querySelector('.gridClass,.modalClass');
+  if(classSel&&!keepClass&&dId){
+    const isModal=classSel.classList.contains('modalClass');
+    const sId=isModal?(row.closest('#modalGrid')?.dataset.seasonId||db.activeSeason):(document.getElementById('raceSeason')?.value||db.activeSeason);
+    const s=db.seasons.find(x=>x.id===sId);
+    if(isMulticlassSeason(s)){
+      classSel.value=getDriverClassInSeason(dId,s);
+    }
+  }
+  const isModal=!!row.closest('#modalGrid');
+  recomputeRaceBuilderPoints(isModal?'#modalGrid':'#gridEditor',isModal,isModal?row.closest('#modalGrid')?.dataset.seasonId:null);
 }
 
 function renumberRaceRows(){
   document.querySelectorAll('#gridEditor .raceRow').forEach((r,i)=>r.querySelector('.rowNo').textContent=i+1);
 }
 
-function collectRaceRows(containerSelector='#gridEditor',modalMode=false){
-  return [...document.querySelectorAll(containerSelector+' .raceRow')].map(r=>{
+function collectRaceRows(containerSelector='#gridEditor',modalMode=false,seasonIdOverride=null){
+  const sId=seasonIdOverride||(modalMode?document.querySelector(containerSelector)?.dataset.seasonId:document.getElementById('raceSeason')?.value)||db.activeSeason;
+  const s=db.seasons.find(x=>x.id===sId);
+  const isMulti=isMulticlassSeason(s);
+  const raw=[...document.querySelectorAll(containerSelector+' .raceRow')].map(r=>{
     let sel=modalMode?'.modalDriver':'.gridDriver',posSel=modalMode?'.modalPosition':'.gridPosition',poleSel=modalMode?'.modalPole':'.gridPole',fastSel=modalMode?'.modalFast':'.gridFast';
     let timeSel=modalMode?'.modalTime':'.gridTime';
+    let classSel=modalMode?'.modalClass':'.gridClass';
+    let classPoleSel=modalMode?'.modalClassPole':'.gridClassPole';
     let id=r.querySelector(sel).value,pos=Number(r.querySelector(posSel).value)||0,pole=r.querySelector(poleSel)?.checked||false,fast=r.querySelector(fastSel)?.checked||false,time=r.querySelector(timeSel)?.value.trim()||'';
-    return id?{driverId:id,position:pos,points:pointsForPosition(pos,pole,fast),pole,fast,time}:null;
+    if(!id)return null;
+    if(isMulti){
+      const cid=normalizeCategory(r.querySelector(classSel)?.value||getDriverClassInSeason(id,s));
+      const classPole=r.querySelector(classPoleSel)?!!r.querySelector(classPoleSel).checked:pole;
+      return {driverId:id,position:pos,pole,classPole,fast,time,classId:cid,category:cid};
+    }
+    return {driverId:id,position:pos,points:pointsForSeasonPosition(s,pos,pole,fast),pole,fast,time};
   }).filter(Boolean);
+  if(isMulti&&MulticlassLib){
+    return MulticlassLib.computeRaceClassPositionsAndPoints(raw,s,db,normalizeCategory,driver);
+  }
+  return raw;
 }
 
 async function addRace(){
   if(!active())return alert('Crea un campeonato y selecciónalo antes de registrar una carrera.');
-  let name=raceName.value.trim(),results=collectRaceRows();
+  let sId=(document.getElementById('raceSeason')?.value||db.activeSeason);
+  let s=db.seasons.find(x=>x.id===sId);
+  let isMulti=isMulticlassSeason(s);
+  let name=raceName.value.trim(),results=collectRaceRows('#gridEditor',false,sId);
   if(!name||!results.length)return alert('Escribe el nombre del evento y añade al menos un piloto.');
   if(results.some(x=>!x.position))return alert('Pon la posición de cada piloto.');
   if(new Set(results.map(x=>x.driverId)).size!==results.length)return alert('No repitas un piloto en la misma carrera.');
   let trackId=document.getElementById('raceTrack')?.value||'';
   if(!trackId)return alert('Selecciona obligatoriamente la pista donde se realizó la carrera.');
-  let sId=(document.getElementById('raceSeason')?.value||db.activeSeason);
-  let s=db.seasons.find(x=>x.id===sId);
-  let cat=s?.category||'GT';
+  let cat=isMulti?getSeasonCategoryLabelText(s):(s?.category||'GT');
   let previousSeasonDriverIds=[...(s?.driverIds||[])];
+  let previousDriverClasses=s?.driverClasses?{...s.driverClasses}:{};
   let previousCategories=new Map(results.map(x=>[x.driverId,[...(driver(x.driverId)?.categories||[])]]));
   if(s&&Array.isArray(s.driverIds)){
     results.forEach(r=>{
       if(!s.driverIds.includes(r.driverId))s.driverIds.push(r.driverId);
     });
   }
+  if(s&&isMulti){
+    if(!s.driverClasses||typeof s.driverClasses!=='object')s.driverClasses={};
+    results.forEach(r=>{
+      if(r.classId)s.driverClasses[r.driverId]=normalizeCategory(r.classId);
+    });
+  }
   let raceId='r'+Date.now();
-  results=results.map(x=>({...x,category:normalizeCategory(cat),seasonId:sId,raceId,trackId,laps:raceLaps.value.trim(),time:x.time||''}));
+  results=results.map(x=>{
+    const entryCat=isMulti?normalizeCategory(x.classId||getDriverClassInSeason(x.driverId,s)):normalizeCategory(s?.category||'GT');
+    return {...x,category:entryCat,classId:entryCat,seasonId:sId,raceId,trackId,laps:raceLaps.value.trim(),time:x.time||''};
+  });
   db.races.push({
     id:raceId,
     seasonId:sId,
-    category:cat,
+    category:s?.category||'GT',
+    multiclass:isMulti,
     trackId,
     round:Number(document.getElementById('raceRoundSelect')?.value)||null,
     name,
@@ -5460,11 +6637,11 @@ async function addRace(){
     notes:raceNotes.value.trim(),
     results:results.sort((a,b)=>a.position-b.position)
   });
-  results.forEach(x=>{let d=driver(x.driverId);if(d)d.categories=[...new Set([...(d.categories||[]),normalizeCategory(cat)])]});
+  results.forEach(x=>{let d=driver(x.driverId);if(d)d.categories=[...new Set([...(d.categories||[]),normalizeCategory(x.classId||x.category)])]});
   const saved=await save();
   if(!saved){
     db.races=db.races.filter(r=>r.id!==raceId);
-    if(s)s.driverIds=previousSeasonDriverIds;
+    if(s){s.driverIds=previousSeasonDriverIds;s.driverClasses=previousDriverClasses;}
     previousCategories.forEach((categories,did)=>{let d=driver(did);if(d)d.categories=categories});
     cacheCurrentDb('rollback');
     render();
@@ -5507,9 +6684,14 @@ function logoutAdmin(){
 
 function editRace(id){
   let r=db.races.find(x=>x.id===id),res=normalizeRaceResults(r);
+  let s=db.seasons.find(x=>x.id===r.seasonId);
+  let isMulti=isMulticlassSeason(s);
   openModal(`
     <button class="close" onclick="closeModal()">×</button>
-    <h2>Editar evento</h2>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+      <h2 style="margin:0">Editar evento</h2>
+      ${isMulti?getSeasonCategoryBadgesHtml(s):getCategoryBadge(r.category||getSeasonCategory(r.seasonId))}
+    </div>
     <div class="formrow">
       <select id="mRT">
         <option value="">Seleccionar pista obligatoria</option>
@@ -5520,34 +6702,47 @@ function editRace(id){
       <input id="mRL" value="${esc(r.laps||'')}" placeholder="Vueltas">
       <input id="mRO" value="${esc(r.notes||'')}" placeholder="Notas">
     </div>
-    <div class="raceBuilder" style="margin-top:15px">
-      <div class="raceHead">
-        <div>#</div><div>Piloto</div><div class="teamCol">Equipo</div><div>Posición</div><div>Puntos</div><div>Extra</div><div></div>
+    <div class="raceBuilder${isMulti?' is-multiclass':''}" style="margin-top:15px">
+      <div class="raceHead" id="modalRaceHead">
+        ${isMulti
+          ? '<div>#</div><div>Piloto</div><div>Clase</div><div class="teamCol">Equipo</div><div>Pos. Gen.</div><div>Pts Gen. / Clase</div><div>Extra</div><div></div>'
+          : '<div>#</div><div>Piloto</div><div class="teamCol">Equipo</div><div>Posición</div><div>Puntos</div><div>Extra</div><div></div>'}
       </div>
-      <div id="modalGrid"></div>
+      <div id="modalGrid" data-season-id="${esc(r.seasonId)}"></div>
     </div>
     <div class="toolbar">
       <button class="btn secondary" onclick="addModalGrid('','','',false,false,'${r.seasonId}')">+ Añadir piloto</button>
       <button class="btn" onclick="updateRace('${id}')">Guardar cambios</button>
     </div>
   `);
-  res.forEach(x=>addModalGrid(x.driverId,x.position,x.points,x.pole,x.fast,r.seasonId,x.time));
+  res.forEach(x=>addModalGrid(x.driverId,x.position,x.points,x.pole,x.fast,r.seasonId,x.time,x.classId||x.category,x.classPole));
+  recomputeRaceBuilderPoints('#modalGrid',true,r.seasonId);
 }
 
-function addModalGrid(id='',position='',points='',pole=false,fast=false,seasonId=null,time=''){
+function addModalGrid(id='',position='',points='',pole=false,fast=false,seasonId=null,time='',classId='',classPole=undefined){
+  const s=db.seasons.find(x=>x.id===(seasonId||db.activeSeason));
+  const isMulti=isMulticlassSeason(s);
+  const resolvedClass=isMulti?(classId||getDriverClassInSeason(id,s)):(s?.category||'GT');
+  const resolvedClassPole=classPole!==undefined?Boolean(classPole):Boolean(pole);
   let div=document.createElement('div');
-  div.className='raceRow';
-  div.innerHTML=`<div class="racePos rowNo"></div><select class="modalDriver" onchange="syncRaceRow(this)">${getDriverSelectOptions(id,seasonId)}</select><div class="teamCol muted small rowTeam">—</div><input class="modalPosition" type="number" min="1" placeholder="1" value="${position||''}" oninput="syncModalPoints(this)"><div class="modalPoints badge">${position?pointsForPosition(position,pole,fast):'—'}</div><div class="small extraText"><input class="modalTime resultTimeInput" value="${esc(time)}" placeholder="Tiempo"><label><input type="checkbox" class="modalPole" ${pole?'checked':''} onchange="syncModalPoints(this)"> P</label></div><button class="btn danger" style="padding:7px 9px" onclick="this.parentElement.remove();renumberModalRows()">×</button>`;
+  div.className='raceRow'+(isMulti?' is-multiclass':'');
+  div.innerHTML=isMulti
+    ? `<div class="racePos rowNo"></div><select class="modalDriver" onchange="syncRaceRow(this)">${getDriverSelectOptions(id,seasonId)}</select><select class="modalClass" onchange="syncModalPoints(this)">${getRaceClassSelectOptions(s,resolvedClass)}</select><div class="teamCol muted small rowTeam">—</div><input class="modalPosition" type="number" min="1" placeholder="1" value="${position||''}" oninput="syncModalPoints(this)"><div class="modalPoints badge mcDualPtsBadge">—</div><div class="small extraText"><input class="modalTime resultTimeInput" value="${esc(time)}" placeholder="Tiempo"><label title="Pole General"><input type="checkbox" class="modalPole" ${pole?'checked':''} onchange="syncModalPoints(this)"> P</label><label title="Pole de Clase"><input type="checkbox" class="modalClassPole" ${resolvedClassPole?'checked':''} onchange="syncModalPoints(this)"> PC</label></div><button class="btn danger" style="padding:7px 9px" onclick="this.parentElement.remove();renumberModalRows();recomputeRaceBuilderPoints('#modalGrid',true,'${esc(seasonId||'')}')">×</button>`
+    : `<div class="racePos rowNo"></div><select class="modalDriver" onchange="syncRaceRow(this)">${getDriverSelectOptions(id,seasonId)}</select><div class="teamCol muted small rowTeam">—</div><input class="modalPosition" type="number" min="1" placeholder="1" value="${position||''}" oninput="syncModalPoints(this)"><div class="modalPoints badge">${position?pointsForSeasonPosition(s,position,pole,fast):'—'}</div><div class="small extraText"><input class="modalTime resultTimeInput" value="${esc(time)}" placeholder="Tiempo"><label><input type="checkbox" class="modalPole" ${pole?'checked':''} onchange="syncModalPoints(this)"> P</label></div><button class="btn danger" style="padding:7px 9px" onclick="this.parentElement.remove();renumberModalRows()">×</button>`;
   modalGrid.appendChild(div);
-  syncRaceRow(div.querySelector('.modalDriver'));
+  syncRaceRow(div.querySelector('.modalDriver'),Boolean(classId));
   renumberModalRows();
+  recomputeRaceBuilderPoints('#modalGrid',true,seasonId);
 }
 
 function syncModalPoints(el){
-  let row=el?.closest('.raceRow');
-  if(!row)return;
-  let pos=Number(row.querySelector('.modalPosition')?.value)||0,pole=!!row.querySelector('.modalPole')?.checked,fast=!!row.querySelector('.modalFast')?.checked;
-  row.querySelector('.modalPoints').textContent=pos?pointsForPosition(pos,pole,fast):'—';
+  const row=el?.closest('.raceRow');
+  if(row&&el?.classList?.contains('modalPole')&&el.checked){
+    const cp=row.querySelector('.modalClassPole');
+    if(cp&&!cp.checked)cp.checked=true;
+  }
+  const sId=row?.closest('#modalGrid')?.dataset.seasonId||null;
+  recomputeRaceBuilderPoints('#modalGrid',true,sId);
 }
 
 function renumberModalRows(){
@@ -5555,23 +6750,36 @@ function renumberModalRows(){
 }
 
 function updateRace(id){
-  let r=db.races.find(x=>x.id===id),rows=collectRaceRows('#modalGrid',true);
+  let r=db.races.find(x=>x.id===id);
+  let s=db.seasons.find(x=>x.id===r?.seasonId);
+  let isMulti=isMulticlassSeason(s);
+  let rows=collectRaceRows('#modalGrid',true,r?.seasonId);
   if(!rows.length||rows.some(x=>!x.position))return alert('Cada participante necesita piloto y posición.');
   if(new Set(rows.map(x=>x.driverId)).size!==rows.length)return alert('No repitas un piloto.');
   if(!mRT.value)return alert('Selecciona obligatoriamente la pista.');
-  let s=db.seasons.find(x=>x.id===r.seasonId);
   if(s&&Array.isArray(s.driverIds)){
     rows.forEach(x=>{
       if(!s.driverIds.includes(x.driverId))s.driverIds.push(x.driverId);
     });
   }
+  if(s&&isMulti){
+    if(!s.driverClasses||typeof s.driverClasses!=='object')s.driverClasses={};
+    rows.forEach(x=>{
+      if(x.classId)s.driverClasses[x.driverId]=normalizeCategory(x.classId);
+    });
+  }
   r.trackId=mRT.value;
   r.category=s?.category||r.category||'GT';
+  r.multiclass=isMulti;
   r.name=mRN.value.trim()||r.name;
   r.date=mRD.value;
   r.laps=mRL.value.trim();
   r.notes=mRO.value.trim();
-  r.results=rows.map(x=>({...x,category:normalizeCategory(r.category),seasonId:r.seasonId,raceId:r.id,trackId:r.trackId,laps:r.laps,time:x.time||''})).sort((a,b)=>a.position-b.position);
+  r.results=rows.map(x=>{
+    const entryCat=isMulti?normalizeCategory(x.classId||getDriverClassInSeason(x.driverId,s)):normalizeCategory(r.category);
+    return {...x,category:entryCat,classId:entryCat,seasonId:r.seasonId,raceId:r.id,trackId:r.trackId,laps:r.laps,time:x.time||''};
+  }).sort((a,b)=>a.position-b.position);
+  rows.forEach(x=>{let d=driver(x.driverId);if(d)d.categories=[...new Set([...(d.categories||[]),normalizeCategory(x.classId||r.category)])]});
   delete r.grid;
   closeModal();
   save();

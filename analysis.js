@@ -89,9 +89,16 @@ function getDriverChampColor(idx) {
 function renderChampCharts() {
     let a = active();
     if (!a) return;
+
+    let isMulti = typeof isMulticlassSeason === 'function' && isMulticlassSeason(a);
+    let activeClass = (isMulti && typeof getValidatedClassTab === 'function' && typeof currentChampClassTab !== 'undefined')
+        ? getValidatedClassTab(a, currentChampClassTab)
+        : 'GENERAL';
+    let isClassView = isMulti && activeClass !== 'GENERAL';
+    let classLabel = isClassView && typeof categoryLabel === 'function' ? categoryLabel(activeClass) : '';
     
     let races = db.races.filter(r => r.seasonId === a.id).slice().sort((x, y) => x.date.localeCompare(y.date) || String(x.id).localeCompare(String(y.id)));
-    let st = standings(a.id);
+    let st = isClassView && typeof classStandings === 'function' ? classStandings(a.id, activeClass) : standings(a.id);
     let top10 = st.slice(0, 10);
     
     // 1. Summary Cards
@@ -100,14 +107,14 @@ function renderChampCharts() {
     if (leader) {
         let runnerUp = st[1];
         let gap = runnerUp ? leader._s.points - runnerUp._s.points : leader._s.points;
-        summaryHtml += `<div class="card"><div class="statLabel">Líder del Campeonato</div><div class="statValue">${esc(leader.name)}</div><span class="pill">+${gap} pts s/ 2.º</span></div>`;
+        summaryHtml += `<div class="card"><div class="statLabel">${isClassView ? `Líder ${esc(classLabel)}` : 'Líder del Campeonato'}</div><div class="statValue">${esc(leader.name)}</div><span class="pill">+${gap} pts s/ 2.º</span></div>`;
     }
     let mostWins = [...st].sort((x,y) => y._s.wins - x._s.wins)[0];
     if (mostWins && mostWins._s.wins > 0) {
-        summaryHtml += `<div class="card"><div class="statLabel">Más Victorias</div><div class="statValue">${esc(mostWins.name)}</div><span class="pill">${mostWins._s.wins} victorias</span></div>`;
+        summaryHtml += `<div class="card"><div class="statLabel">${isClassView ? `Más Victorias (${esc(classLabel)})` : 'Más Victorias'}</div><div class="statValue">${esc(mostWins.name)}</div><span class="pill">${mostWins._s.wins} victorias</span></div>`;
     }
     let totalRaces = races.length;
-    summaryHtml += `<div class="card"><div class="statLabel">Rondas Disputadas</div><div class="statValue">${totalRaces} <span style="font-size:16px;color:var(--muted);font-weight:400">/ ${a.rounds||'?'}</span></div><span class="pill">${st.length} pilotos inscritos</span></div>`;
+    summaryHtml += `<div class="card"><div class="statLabel">Rondas Disputadas</div><div class="statValue">${totalRaces} <span style="font-size:16px;color:var(--muted);font-weight:400">/ ${a.rounds||'?'}</span></div><span class="pill">${st.length} pilotos${isClassView ? ` en ${esc(classLabel)}` : ' inscritos'}</span></div>`;
     
     document.getElementById('champAnalysisSummary').innerHTML = summaryHtml;
     
@@ -130,12 +137,19 @@ function renderChampCharts() {
     // Common labels for rounds
     let labels = races.map((r, i) => `R${i+1}`);
     
+    const getRaceEntryForDriver = (r, driverId) => {
+        let res = normalizeRaceResults(r).find(x => x.driverId === driverId);
+        if (!res) return null;
+        if (isClassView && normalizeCategory(res.classId || res.category) !== activeClass) return null;
+        return res;
+    };
+
     // Helpers
     const getDriverPointsEvolution = (driverId) => {
         let cumulative = 0;
         return races.map(r => {
-            let res = (r.results || r.grid || []).find(x => x.driverId === driverId);
-            let pts = res ? pointsForPosition(res.position, !!res.pole, !!res.fast) : 0;
+            let res = getRaceEntryForDriver(r, driverId);
+            let pts = res ? (isClassView ? Number(res.classPoints ?? res.points ?? 0) : Number(res.points ?? 0)) : 0;
             cumulative += pts;
             return cumulative;
         });
@@ -143,25 +157,30 @@ function renderChampCharts() {
     
     const getDriverPointsPerRound = (driverId) => {
         return races.map(r => {
-            let res = (r.results || r.grid || []).find(x => x.driverId === driverId);
-            return res ? pointsForPosition(res.position, !!res.pole, !!res.fast) : 0;
+            let res = getRaceEntryForDriver(r, driverId);
+            return res ? (isClassView ? Number(res.classPoints ?? res.points ?? 0) : Number(res.points ?? 0)) : 0;
         });
     };
     
     // Calculate standings per round (championship table rank evolution)
     let standingsPerRound = [];
     let currentStats = {};
-    let seasonPilots = (typeof getSeasonDrivers === 'function' ? getSeasonDrivers(a.id) : db.drivers);
+    let seasonPilots = isClassView ? st : (typeof getSeasonDrivers === 'function' ? getSeasonDrivers(a.id) : db.drivers);
     seasonPilots.forEach(d => currentStats[d.id] = { points: 0, wins: 0, podiums: 0, starts: 0 });
     
     races.forEach((r) => {
         let res = normalizeRaceResults(r);
+        if (isClassView) {
+            res = res.filter(x => normalizeCategory(x.classId || x.category) === activeClass);
+        }
         res.forEach(x => {
             if (currentStats[x.driverId]) {
+                const posVal = isClassView ? Number(x.classPosition || x.position) : Number(x.position);
+                const ptsVal = isClassView ? Number(x.classPoints ?? x.points ?? 0) : Number(x.points ?? 0);
                 currentStats[x.driverId].starts++;
-                currentStats[x.driverId].points += x.points;
-                if (x.position === 1) currentStats[x.driverId].wins++;
-                if (x.position <= 3) currentStats[x.driverId].podiums++;
+                currentStats[x.driverId].points += ptsVal;
+                if (posVal === 1) currentStats[x.driverId].wins++;
+                if (posVal > 0 && posVal <= 3) currentStats[x.driverId].podiums++;
             }
         });
         
@@ -178,8 +197,8 @@ function renderChampCharts() {
     // Race finish position helper
     const getDriverFinishPositions = (driverId) => {
         return races.map(r => {
-            let res = (r.results || r.grid || []).find(x => x.driverId === driverId);
-            return res ? Number(res.position) : null;
+            let res = getRaceEntryForDriver(r, driverId);
+            return res ? Number(isClassView ? (res.classPosition || res.position) : res.position) : null;
         });
     };
     
