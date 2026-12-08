@@ -732,9 +732,15 @@ function getArchivedSeasons(){
   return getOrgSeasons(true).filter(s=>!!s.archived);
 }
 function active(){
-  const pool=getOrgSeasons(true);
-  if(!pool.length)return null;
-  return pool.find(s=>s.id===db.activeSeason)||pool.find(s=>!s.archived)||pool[0];
+  const visible=getVisibleSeasons();
+  if(visible.length){
+    return visible.find(s=>s.id===db.activeSeason)||visible[0];
+  }
+  if(selectedPublicSeasonId){
+    const explicit=getOrgSeasons(true).find(s=>s.id===selectedPublicSeasonId);
+    if(explicit)return explicit;
+  }
+  return null;
 }
 function setSeason(id){
   if(!id)return;
@@ -764,6 +770,9 @@ async function toggleArchiveSeason(id){
     if(fallback){
       db.activeSeason=fallback.id;
       selectedPublicSeasonId=fallback.id;
+    }else{
+      db.activeSeason=null;
+      selectedPublicSeasonId=null;
     }
   }
   const saved=await save();
@@ -1866,8 +1875,7 @@ function renderChampionshipSwitcher(activeSeason){
   const panel=document.getElementById('champSwitcherPanel');
   if(!panel||panel.classList.contains('hidden'))return;
   const visibleSeasons=getVisibleSeasons();
-  const archivedSeasons=getArchivedSeasons();
-  const pool=champSwitcherStatusFilter==='ARCHIVED'?archivedSeasons:visibleSeasons;
+  const pool=visibleSeasons;
   const usedCatIds=[...new Set(pool.map(s=>normalizeCategory(s.category||'GT')))];
   const cats=getAllCategoryObjects(true).filter(c=>!c.archived||usedCatIds.includes(c.id));
   const filtered=pool.filter(s=>{
@@ -1881,13 +1889,12 @@ function renderChampionshipSwitcher(activeSeason){
     <div class="champSwitcherHead">
       <div>
         <div class="eyebrow">Navegación directa</div>
-        <h3>${champSwitcherStatusFilter==='ARCHIVED'?`Campeonatos archivados (${archivedSeasons.length})`:`Cambiar de campeonato (${visibleSeasons.length})`}</h3>
+        <h3>Cambiar de campeonato (${visibleSeasons.length})</h3>
       </div>
       <div class="champSwitcherFilters">
         <button type="button" class="${champSwitcherStatusFilter==='ALL'?'active':''}" onclick="setChampSwitcherFilter('status','ALL')">Todos</button>
         <button type="button" class="${champSwitcherStatusFilter==='ACTIVE'?'active':''}" onclick="setChampSwitcherFilter('status','ACTIVE')">Activos</button>
         <button type="button" class="${champSwitcherStatusFilter==='FINISHED'?'active':''}" onclick="setChampSwitcherFilter('status','FINISHED')">Finalizados</button>
-        <button type="button" class="${champSwitcherStatusFilter==='ARCHIVED'?'active':''}" onclick="setChampSwitcherFilter('status','ARCHIVED')">📦 Archivados${archivedSeasons.length?` (${archivedSeasons.length})`:''}</button>
       </div>
     </div>
     <div class="champSwitcherFilters" style="margin-bottom:14px">
@@ -2229,10 +2236,12 @@ function render(){
   renderDynamicCategoryControls(a);
   let rSeasonEl=document.getElementById('raceSeason');
   if(rSeasonEl){
-    const orgSeasons=getOrgSeasons(true);
-    const raceSeasonChoices=orgSeasons.filter(x=>!x.archived||x.id===db.activeSeason);
-    const raceSeasonPool=raceSeasonChoices.length?raceSeasonChoices:orgSeasons;
-    rSeasonEl.innerHTML=raceSeasonPool.map(x=>`<option value="${x.id}" ${x.id===db.activeSeason?'selected':''}>${esc(x.name)}${x.year?' · '+esc(x.year):''} [${esc(getSeasonCategoryLabelText(x))}]${x.archived?' (Archivado)':''}</option>`).join('');
+    const raceSeasonPool=getVisibleSeasons();
+    if(raceSeasonPool.length){
+      rSeasonEl.innerHTML=raceSeasonPool.map(x=>`<option value="${x.id}" ${x.id===db.activeSeason?'selected':''}>${esc(x.name)}${x.year?' · '+esc(x.year):''} [${esc(getSeasonCategoryLabelText(x))}]</option>`).join('');
+    }else{
+      rSeasonEl.innerHTML='<option value="" selected disabled>Sin campeonatos activos</option>';
+    }
     rSeasonEl.onchange=syncRaceSeasonDrivers;
   }
   let rTrackEl=document.getElementById('raceTrack');
@@ -8510,11 +8519,10 @@ function renderV04(a){
   let cfgAdmin=visible.admin?document.getElementById('cfgName')?.closest('.admin'):null;
   if(cfgAdmin&&!document.getElementById('cfgRulesV04')){
     const schedCatOpts=getAllCategoryObjects(true).filter(c=>!c.archived||c.id===normalizeCategory(a?.category||'')).map(c=>`<option value="${esc(c.id)}" ${normalizeCategory(a?.category||'')===c.id?'selected':''}>${c.icon?c.icon+' ':''}${esc(c.acronym)}</option>`).join('');
-    const schedSeasonsPool=db.seasons.filter(s=>!s.archived||s.id===a?.id);
-    const schedSeasonsList=schedSeasonsPool.length?schedSeasonsPool:db.seasons;
-    cfgAdmin.insertAdjacentHTML('beforeend',`<div class="formrow v04AdminRow"><textarea id="cfgRulesV04" placeholder="Reglamento">${esc(a?.rules||a?.desc||'')}</textarea><label class="filePicker">📷 Foto oficial<input id="cfgSeasonImageV04" type="file" accept="image/*"></label><button class="btn" onclick="saveSeasonV04Meta()">Guardar reglamento/foto</button></div><div class="v04Schedule"><h3>Programar próxima ronda</h3><div class="formrow"><select id="scheduleSeasonV04" onchange="let c=document.getElementById('scheduleCategoryV04');if(c)delete c.dataset.userModified;renderScheduleAdmin()">${schedSeasonsList.map(s=>`<option value="${s.id}" ${s.id===a?.id?'selected':''}>${esc(s.name)}${s.category?` [${categoryLabel(s.category)}]`:''}${s.archived?' (Archivado)':''}</option>`).join('')}</select><select id="scheduleCategoryV04" onchange="this.dataset.userModified='true'" style="flex:1;min-width:140px;background:#0a0e14;color:#fff;border:1px solid #344052;padding:10px 11px;border-radius:9px" title="Categoría de la ronda">${schedCatOpts}</select><input id="scheduleRoundV04" type="number" min="1" placeholder="Ronda"><input id="scheduleDateV04" type="date"><select id="scheduleTrackV04"><option value="">Pista</option>${db.tracks.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select><button class="btn" onclick="saveScheduledRound()">Programar</button></div><div id="scheduleListV04" class="scheduleAdminList"></div></div>`);
+    const schedSeasonsList=getVisibleSeasons();
+    cfgAdmin.insertAdjacentHTML('beforeend',`<div class="formrow v04AdminRow"><textarea id="cfgRulesV04" placeholder="Reglamento">${esc(a?.rules||a?.desc||'')}</textarea><label class="filePicker">📷 Foto oficial<input id="cfgSeasonImageV04" type="file" accept="image/*"></label><button class="btn" onclick="saveSeasonV04Meta()">Guardar reglamento/foto</button></div><div class="v04Schedule"><h3>Programar próxima ronda</h3><div class="formrow"><select id="scheduleSeasonV04" onchange="let c=document.getElementById('scheduleCategoryV04');if(c)delete c.dataset.userModified;renderScheduleAdmin()">${schedSeasonsList.length?schedSeasonsList.map(s=>`<option value="${s.id}" ${s.id===a?.id?'selected':''}>${esc(s.name)}${s.category?` [${categoryLabel(s.category)}]`:''}</option>`).join(''):'<option value="" selected disabled>Sin campeonatos activos</option>'}</select><select id="scheduleCategoryV04" onchange="this.dataset.userModified='true'" style="flex:1;min-width:140px" title="Categoría de la ronda">${schedCatOpts}</select><input id="scheduleRoundV04" type="number" min="1" placeholder="Ronda"><input id="scheduleDateV04" type="date"><select id="scheduleTrackV04"><option value="">Pista</option>${db.tracks.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select><button class="btn" onclick="saveScheduledRound()">Programar</button></div><div id="scheduleListV04" class="scheduleAdminList"></div></div>`);
   }
-  let schedSeasonEl=visible.admin?document.getElementById('scheduleSeasonV04'):null;if(schedSeasonEl){let curVal=schedSeasonEl.value||a?.id;const schedPool=db.seasons.filter(s=>!s.archived||s.id===curVal);const schedList=schedPool.length?schedPool:db.seasons;schedSeasonEl.innerHTML=schedList.map(s=>`<option value="${s.id}" ${s.id===curVal?'selected':''}>${esc(s.name)}${s.category?` [${categoryLabel(s.category)}]`:''}${s.archived?' (Archivado)':''}</option>`).join('');}
+  let schedSeasonEl=visible.admin?document.getElementById('scheduleSeasonV04'):null;if(schedSeasonEl){let curVal=schedSeasonEl.value||a?.id;const schedList=getVisibleSeasons();schedSeasonEl.innerHTML=schedList.length?schedList.map(s=>`<option value="${s.id}" ${s.id===curVal?'selected':''}>${esc(s.name)}${s.category?` [${categoryLabel(s.category)}]`:''}</option>`).join(''):'<option value="" selected disabled>Sin campeonatos activos</option>';}
   if(visible.seasons)decorateSeasonsV04Cards();
   let champ=visible.champ?document.getElementById('champName')?.parentElement:null;if(champ&&a){let old=document.getElementById('champLeaderV04');if(old)old.remove();let lead=standings(a.id)[0],finished=isSeasonComplete(a.id);if(lead)champ.insertAdjacentHTML('beforeend',`<div id="champLeaderV04" class="champLeaderCard" onclick="profile('${lead.id}')">${avatar(lead,'avatar')}<div><span>${finished?'CAMPEÓN':'LÍDER DEL CAMPEONATO'}</span><b>${esc(lead.name)}</b></div></div>`)}
   renderNewsPortal();

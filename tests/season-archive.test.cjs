@@ -182,12 +182,12 @@ test('filterArchivedSeasonsList searches archived championships by name, year, c
   assert.deepEqual(ctx.filterArchivedSeasonsList('Activa', 'ALL').map(s => s.id), []);
 });
 
-test('top season bar (#publicSeason) omits archived seasons and handles inspecting an archived season cleanly', () => {
+test('top season bar (#publicSeason), race creator (#raceSeason), schedule (#scheduleSeasonV04), and switcher omit archived seasons', () => {
   assert.match(script, /let pubSeasonEl=document\.getElementById\('publicSeason'\);[\s\S]*?const visibleSeasons=getVisibleSeasons\(\);/);
-  assert.match(script, /<option value="" selected disabled hidden>📦 Viendo archivado:/);
+  assert.match(script, /let rSeasonEl=document\.getElementById\('raceSeason'\);[\s\S]*?const raceSeasonPool=getVisibleSeasons\(\);/);
+  assert.match(script, /const schedSeasonsList=getVisibleSeasons\(\);/);
   assert.match(script, /data-season-filter="ARCHIVED"[^>]*>📦 ARCHIVADOS/);
   assert.match(script, /setSeasonsCategoryFilter\('ARCHIVED'\)/);
-  assert.match(script, /setChampSwitcherFilter\('status','ARCHIVED'\)/);
   assert.match(script, /toggleArchiveSeason\('/);
 });
 
