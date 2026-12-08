@@ -6327,6 +6327,10 @@ nav#nav button{
 .driverListPublic{
   gap:13px;
 }
+.driverCard{
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
 .driverCardTop{
   padding-right:0;
   align-items:flex-start;

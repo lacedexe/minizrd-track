@@ -3527,7 +3527,7 @@ function renderDrivers(){
     let currentT = getTeamForDriverInSeason(d.id, db.activeSeason) || (d.teamId ? team(d.teamId) : null);
     let teamLabel = currentT ? `<span class="pill clickable" onclick="event.stopPropagation();showTeamProfile('${currentT.id}')" title="Ver escudería">🏎️ ${esc(currentT.name)}</span>` : '';
     const canEdit=canCurrentAdminEditDriver(d);
-    return `<div class="card driverCard">
+    return `<div class="card driverCard" role="button" tabindex="0" title="Ver perfil de ${esc(d.name)}" onclick="profile('${d.id}')" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();profile('${d.id}')}">
       <div class="driverCardTop">
         ${avatar(d, 'driverPhoto')}
         <div class="driverCardInfo">
@@ -3549,8 +3549,8 @@ function renderDrivers(){
         <div class="miniStat"><b>${ss.starts}</b><span>Salidas</span></div>
       </div>
       <div class="toolbar">
-        <button class="btn secondary" onclick="profile('${d.id}')">Ver perfil</button>
-        ${canEdit?`<button type="button" class="btn driverCardEditBtn" onclick="editDriver('${d.id}')">✏️ Editar perfil</button>`:''}
+        <button class="btn secondary" onclick="event.stopPropagation();profile('${d.id}')">Ver perfil</button>
+        ${canEdit?`<button type="button" class="btn driverCardEditBtn" onclick="event.stopPropagation();editDriver('${d.id}')">✏️ Editar perfil</button>`:''}
       </div>
     </div>`;
   }).join('') || '<div class="empty">No hay pilotos.</div>';
