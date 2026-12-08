@@ -494,3 +494,11 @@ test('Resultados exposes category abbreviation filter bar and filters round resu
   assert.match(css, /\.seasonbar\s+\.barLabel\{[\s\S]*?width:auto\s*!important;[\s\S]*?min-width:max-content;[\s\S]*?flex-shrink:0;[\s\S]*?white-space:nowrap;[\s\S]*?\}/);
   assert.match(css, /\.resultsFilterSummary\{/);
 });
+
+test('driver card renders pilot number and category badges without overlapping', () => {
+  assert.match(script, /<div class="driverCardHeadRow">[\s\S]*?<h3 class="driverCardName">[\s\S]*?<span class="number">#\$\{esc\(d\.number \|\| '—'\)\}<\/span>/);
+  assert.match(script, /<div class="driverCardCats">\$\{catBadges\}<\/div>/);
+  assert.match(css, /\.driverCardHeadRow\{[\s\S]*?justify-content:space-between;/);
+  assert.match(css, /\.driverCardCats\{[\s\S]*?flex-wrap:wrap;/);
+  assert.match(css, /\.driverCard \.number\{[\s\S]*?position:static;/);
+});

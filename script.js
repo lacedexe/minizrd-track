@@ -3528,18 +3528,18 @@ function renderDrivers(){
     let teamLabel = currentT ? `<span class="pill clickable" onclick="event.stopPropagation();showTeamProfile('${currentT.id}')" title="Ver escudería">🏎️ ${esc(currentT.name)}</span>` : '';
     const canEdit=canCurrentAdminEditDriver(d);
     return `<div class="card driverCard">
-      <div class="number">#${esc(d.number || '—')}</div>
       <div class="driverCardTop">
         ${avatar(d, 'driverPhoto')}
-        <div>
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            <h3 style="margin:0">${esc(d.name)}</h3>
-            ${catBadges}
+        <div class="driverCardInfo">
+          <div class="driverCardHeadRow">
+            <h3 class="driverCardName">${esc(d.name)}</h3>
+            <span class="number">#${esc(d.number || '—')}</span>
           </div>
-          <div class="muted small" style="margin-top:2px">
+          ${catBadges ? `<div class="driverCardCats">${catBadges}</div>` : ''}
+          <div class="muted small" style="margin-top:4px">
             ${d.nickname ? '@' + esc(d.nickname) + ' · ' : ''}${rankLine}
           </div>
-          <div style="margin-top:5px">${teamLabel}</div>
+          ${teamLabel ? `<div style="margin-top:6px">${teamLabel}</div>` : ''}
         </div>
       </div>
       <div class="driverStats">

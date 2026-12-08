@@ -6327,8 +6327,48 @@ nav#nav button{
 .driverListPublic{
   gap:13px;
 }
+.driverCardTop{
+  padding-right:0;
+  align-items:flex-start;
+  gap:12px;
+}
+.driverCardInfo{
+  flex:1;
+  min-width:0;
+}
+.driverCardHeadRow{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:8px;
+}
+.driverCardName{
+  margin:0;
+  line-height:1.2;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
 .driverCard .number{
-  font-size:38px;
+  position:static;
+  right:auto;
+  top:auto;
+  flex-shrink:0;
+  font-size:22px;
+  line-height:1;
+  padding:3px 9px;
+  border-radius:8px;
+  background:#EEF3FF;
+  border:1px solid rgba(22,79,219,.2);
+  color:var(--navy);
+  letter-spacing:-.4px;
+  pointer-events:auto;
+}
+.driverCardCats{
+  display:flex;
+  align-items:center;
+  gap:5px;
+  flex-wrap:wrap;
+  margin-top:5px;
 }
 .modalbox{
   width:min(900px,100%);
@@ -6514,6 +6554,17 @@ nav#nav button{
   }
   .driverFeatureGrid,.trackRecordGrid,.editDriverFormGrid{
     grid-template-columns:1fr;
+  }
+  .driverCardTop{
+    padding-right:0;
+    gap:10px;
+  }
+  .driverCard .number{
+    position:static;
+    right:auto;
+    top:auto;
+    font-size:18px;
+    padding:2px 8px;
   }
   .rcFooterInner{
     flex-direction:column;
