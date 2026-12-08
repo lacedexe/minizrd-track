@@ -6750,6 +6750,38 @@ async function removeDriverPhoto(id){
   if(b)b.remove();
   alert('Foto eliminada correctamente.');
 }
+function onEditDriverPrimaryCatChange(sel){
+  if(!sel)return;
+  const newPrimary=sel.value?normalizeCategory(sel.value):'';
+  const prevPrimary=sel.dataset?.prevPrimary?normalizeCategory(sel.dataset.prevPrimary):'';
+  const partCats=new Set((sel.dataset?.partCats||'').split(',').map(s=>s.trim()).filter(Boolean).map(normalizeCategory));
+  const boxes=[...document.querySelectorAll('input[name="editDriverCategoryV04"]')];
+  if(newPrimary){
+    const matchBox=boxes.find(cb=>normalizeCategory(cb.value)===newPrimary);
+    if(matchBox&&!matchBox.disabled)matchBox.checked=true;
+  }
+  if(prevPrimary&&prevPrimary!==newPrimary&&!partCats.has(prevPrimary)){
+    const prevBox=boxes.find(cb=>normalizeCategory(cb.value)===prevPrimary);
+    if(prevBox&&!prevBox.disabled)prevBox.checked=false;
+  }
+  sel.dataset.prevPrimary=newPrimary;
+}
+function onEditDriverCategoryCheckChange(cb){
+  const sel=document.getElementById('mCategory');
+  if(!sel||!cb)return;
+  const changedCat=cb.value?normalizeCategory(cb.value):'';
+  const curPrimary=sel.value?normalizeCategory(sel.value):'';
+  if(!cb.checked&&curPrimary===changedCat){
+    const allChecked=[...document.querySelectorAll('input[name="editDriverCategoryV04"]:checked')];
+    const nextBox=allChecked.find(x=>!x.disabled)||allChecked[0];
+    const nextPrimary=nextBox?normalizeCategory(nextBox.value):'';
+    sel.value=nextPrimary;
+    sel.dataset.prevPrimary=nextPrimary;
+  }else if(cb.checked&&!curPrimary){
+    sel.value=changedCat;
+    sel.dataset.prevPrimary=changedCat;
+  }
+}
 async function updateDriverFromForm(id){
   let d=driver(id);
   if(!d)return alert('No se encontró el piloto seleccionado.');
@@ -6790,24 +6822,16 @@ async function updateDriverFromForm(id){
   if(uploadedPhoto)d.photo=uploadedPhoto;
   d.bio=document.getElementById('mBio')?.value.trim()||'';
 
-  const checkedCategories=[...document.querySelectorAll('input[name="editDriverCategoryV04"]:checked')].map(x=>normalizeCategory(x.value));
-  const preservedLockedCats=access.isGlobalAdmin
-    ? []
-    : (Array.isArray(d.categories)?d.categories:[]).map(normalizeCategory).filter(cid=>!access.orgIds.includes(CategoriesLib.getCategoryOrganizationId(db,cid)));
-  let selectedCategories=[...new Set([...checkedCategories,...preservedLockedCats].filter(Boolean))];
-
-  let mCat=document.getElementById('mCategory')?.value;
-  if(mCat){
-    const normPrimary=normalizeCategory(mCat);
-    const primaryOrg=CategoriesLib.getCategoryOrganizationId(db,normPrimary);
-    if(access.isGlobalAdmin||access.orgIds.includes(primaryOrg)){
-      d.category=normPrimary;
-    }
-    if(!selectedCategories.includes(normPrimary))selectedCategories.unshift(normPrimary);
-  }else if(selectedCategories.length){
-    d.category=selectedCategories[0];
-  }
-  if(selectedCategories.length)d.categories=selectedCategories;
+  const allCatBoxes=[...document.querySelectorAll('input[name="editDriverCategoryV04"]')];
+  const resolvedCats=CategoriesLib.resolveDriverCategorySelection(db,d,{
+    primaryCategory:document.getElementById('mCategory')?.value||'',
+    checkedCategories:allCatBoxes.filter(x=>x.checked&&!x.disabled).map(x=>x.value),
+    uncheckedCategories:allCatBoxes.filter(x=>!x.checked&&!x.disabled).map(x=>x.value),
+    hasCategoryCheckboxes:allCatBoxes.length>0,
+    access
+  });
+  d.category=resolvedCats.category;
+  d.categories=resolvedCats.categories;
 
   const orgCheckboxes=[...document.querySelectorAll('input[name="editDriverOrgCheck"]')];
   if(orgCheckboxes.length){
@@ -6864,7 +6888,9 @@ function editDriver(id){
   let currentTid = d.teamId || (d.team ? team(d.team)?.id : null);
   let teamOpts = '<option value="">(Sin equipo habitual)</option>' + (db.teams||[]).filter(t=>!isNoTeamName(t.name)).map(t=>`<option value="${t.id}" ${(currentTid===t.id || (d.team&&d.team.trim().toLowerCase()===t.name.trim().toLowerCase()))?'selected':''}>🏎️ ${esc(t.name)}</option>`).join('');
   const partCats=getDriverParticipatingCategories(id);
-  const editCats=getAllCategoryObjects(true).filter(cat=>!cat.archived||cat.id===getDriverProfileCategory(d.id)||(d.categories||[]).includes(cat.id)||partCats.includes(cat.id));
+  const normalizedDriverCats=Array.isArray(d.categories)?d.categories.map(normalizeCategory):[];
+  const explicitPrimary=d.category?normalizeCategory(d.category):(normalizedDriverCats[0]||partCats[0]||'');
+  const editCats=getAllCategoryObjects(true).filter(cat=>!cat.archived||cat.id===explicitPrimary||normalizedDriverCats.includes(cat.id)||partCats.includes(cat.id));
   const access=getCurrentAdminAccess();
   const multiOrgs=(db.organizations||[]).length>1;
   const catWithOrgLabel=(cat)=>{
@@ -6924,17 +6950,18 @@ function editDriver(id){
         <label for="mBio">Información personal y deportiva / Biografía</label>
         <textarea id="mBio" placeholder="Biografía, trayectoria y notas deportivas">${esc(d.bio||'')}</textarea>
       </div>
-      <div class="formrow" style="margin-top:10px;align-items:center"><label style="font-size:13px;font-weight:800;color:var(--text);width:100%">Categoría del perfil del piloto (Actual):</label><select id="mCategory" style="flex:1;background:#FFFFFF;color:var(--text);border:1px solid var(--border);padding:10px 11px;border-radius:9px;font-weight:700">${editCats.map(cat=>{
+      <div class="formrow" style="margin-top:10px;align-items:center"><label style="font-size:13px;font-weight:800;color:var(--text);width:100%">Categoría del perfil del piloto (Actual):</label><select id="mCategory" data-prev-primary="${esc(explicitPrimary)}" data-part-cats="${esc(partCats.join(','))}" onchange="onEditDriverPrimaryCatChange(this)" style="flex:1;background:#FFFFFF;color:var(--text);border:1px solid var(--border);padding:10px 11px;border-radius:9px;font-weight:700"><option value="" ${!explicitPrimary?'selected':''}>(Sin categoría asignada)</option>${editCats.map(cat=>{
         const cOrg=CategoriesLib.normalizeOrganizationId(cat.organizationId);
         const editable=access.isGlobalAdmin||access.orgIds.includes(cOrg);
-        const sel=getDriverProfileCategory(d.id)===cat.id;
+        const sel=explicitPrimary===cat.id;
         return `<option value="${esc(cat.id)}" ${sel?'selected':''} ${editable?'':'disabled'}>${cat.icon?cat.icon+' ':''}Categoría ${esc(catWithOrgLabel(cat))}${cat.archived?' (Archivada)':''}${editable?'':' 🔒'}</option>`;
       }).join('')}</select></div>
       <div class="categoryChecks"><b>Categorías oficiales (por organización)</b>${editCats.map(cat=>{
         const cOrg=CategoriesLib.normalizeOrganizationId(cat.organizationId);
         const editable=access.isGlobalAdmin||access.orgIds.includes(cOrg);
-        const isChecked=cat.id===getDriverProfileCategory(d.id)||(d.categories||[]).includes(cat.id)||partCats.includes(cat.id);
-        return `<label><input type="checkbox" name="editDriverCategoryV04" value="${esc(cat.id)}" ${isChecked?'checked':''} ${editable?'':'disabled'}> ${esc(catWithOrgLabel(cat))}${editable?'':' 🔒'}</label>`;
+        const hasRaced=partCats.includes(cat.id);
+        const isChecked=cat.id===explicitPrimary||normalizedDriverCats.includes(cat.id)||hasRaced;
+        return `<label title="${hasRaced?'Tiene carreras/estadísticas registradas en esta categoría':''}"><input type="checkbox" name="editDriverCategoryV04" value="${esc(cat.id)}" ${isChecked?'checked':''} ${editable?'':'disabled'} onchange="onEditDriverCategoryCheckChange(this)"> ${esc(catWithOrgLabel(cat))}${hasRaced?' 🏁':''}${editable?'':' 🔒'}</label>`;
       }).join('')}</div>
       ${Array.isArray(db.organizations)&&db.organizations.length?`<div class="categoryChecks" style="margin-top:8px"><b>Organizaciones RACECORE (un mismo perfil en múltiples ligas)</b>${db.organizations.map(org=>{
         const editable=access.isGlobalAdmin||access.orgIds.includes(org.id);

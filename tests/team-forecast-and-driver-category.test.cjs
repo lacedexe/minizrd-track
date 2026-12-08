@@ -3,6 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const CategoriesLib = require('../categories.js');
+const FirebaseSync = require('../firebase-sync.js');
+
 const root = path.resolve(__dirname, '..');
 const script = fs.readFileSync(path.join(root, 'script.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -208,4 +211,105 @@ test('renderResultsForecast outputs the forecastTeamsSection with team projectio
   assert.match(script, /forecastTeamCard/);
   assert.match(script, /forecastTeamTotalBadge/);
   assert.match(script, /Pronóstico del equipo:/);
+});
+
+function createMultiOrgCategoryDb() {
+  const db = {
+    categories: [
+      { id: 'cat_adorc_5', name: '1/5 STOCK', acronym: '1/5 STOCK', organizationId: 'org_adorc' },
+      { id: 'cat_adorc_8gt', name: '1/8 GT', acronym: '1/8 GT', organizationId: 'org_adorc' }
+    ]
+  };
+  CategoriesLib.ensureCategoriesCatalog(db);
+  return db;
+}
+
+test('resolveDriverCategorySelection removes PRO_AM even if mCategory dropdown still held PRO_AM (Gabriel Tapia regression)', () => {
+  const db = createMultiOrgCategoryDb();
+  const gabriel = { id: 'd1789799785976', name: 'Gabriel Tapia', category: 'PRO_AM', categories: ['PRO_AM', 'GT'] };
+
+  const resolved = CategoriesLib.resolveDriverCategorySelection(db, gabriel, {
+    primaryCategory: 'PRO_AM',
+    checkedCategories: ['GT'],
+    uncheckedCategories: ['PRO_AM', 'GTP', 'LM_GYRO'],
+    hasCategoryCheckboxes: true,
+    access: { isGlobalAdmin: true, orgIds: ['org_minizrd', 'org_adorc'] }
+  });
+
+  assert.deepEqual(resolved, { category: 'GT', categories: ['GT'] });
+});
+
+test('resolveDriverCategorySelection removes PRO_AM cleanly when primary category changes to GT', () => {
+  const db = createMultiOrgCategoryDb();
+  const gabriel = { id: 'd1789799785976', name: 'Gabriel Tapia', category: 'PRO_AM', categories: ['PRO_AM', 'GT'] };
+
+  const resolved = CategoriesLib.resolveDriverCategorySelection(db, gabriel, {
+    primaryCategory: 'GT',
+    checkedCategories: ['GT'],
+    uncheckedCategories: ['PRO_AM', 'GTP', 'LM_GYRO'],
+    hasCategoryCheckboxes: true,
+    access: { isGlobalAdmin: true, orgIds: [] }
+  });
+
+  assert.deepEqual(resolved, { category: 'GT', categories: ['GT'] });
+});
+
+test('resolveDriverCategorySelection clears category and categories when all editable checkboxes are unchecked', () => {
+  const db = createMultiOrgCategoryDb();
+  const gabriel = { id: 'd1789799785976', name: 'Gabriel Tapia', category: 'PRO_AM', categories: ['PRO_AM', 'GT'] };
+
+  const resolved = CategoriesLib.resolveDriverCategorySelection(db, gabriel, {
+    primaryCategory: '',
+    checkedCategories: [],
+    uncheckedCategories: ['PRO_AM', 'GT', 'GTP', 'LM_GYRO'],
+    hasCategoryCheckboxes: true,
+    access: { isGlobalAdmin: true, orgIds: [] }
+  });
+
+  assert.deepEqual(resolved, { category: '', categories: [] });
+});
+
+test('resolveDriverCategorySelection preserves locked org categories when edited by a single-org admin', () => {
+  const db = createMultiOrgCategoryDb();
+  const sharedDriver = {
+    id: 'd_shared',
+    name: 'Shared Pilot',
+    category: 'PRO_AM',
+    categories: ['PRO_AM', 'cat_adorc_5']
+  };
+
+  const resolved = CategoriesLib.resolveDriverCategorySelection(db, sharedDriver, {
+    primaryCategory: 'PRO_AM',
+    checkedCategories: ['cat_adorc_8gt'],
+    uncheckedCategories: ['cat_adorc_5'],
+    hasCategoryCheckboxes: true,
+    access: { isGlobalAdmin: false, orgIds: ['org_adorc'] }
+  });
+
+  assert.equal(resolved.category, 'PRO_AM');
+  assert.deepEqual(resolved.categories, ['cat_adorc_8gt', 'PRO_AM']);
+});
+
+test('FirebaseSync.buildUpdatePatch deletes stale category index when shrinking categories array', () => {
+  const remote = {
+    drivers: [{ id: 'd1789799785976', category: 'PRO_AM', categories: ['PRO_AM', 'GT'] }]
+  };
+  const snapshot = {
+    drivers: [{ id: 'd1789799785976', category: 'GT', categories: ['GT'] }]
+  };
+
+  const patch = FirebaseSync.buildUpdatePatch(remote, snapshot);
+  assert.deepEqual(patch, {
+    'drivers/0/category': 'GT',
+    'drivers/0/categories/0': 'GT',
+    'drivers/0/categories/1': null
+  });
+});
+
+test('script.js wires bidirectional category edit handlers and resolveDriverCategorySelection', () => {
+  assert.match(script, /function onEditDriverPrimaryCatChange\(/);
+  assert.match(script, /function onEditDriverCategoryCheckChange\(/);
+  assert.match(script, /editDriver\(id\)[\s\S]*onchange="onEditDriverPrimaryCatChange\(this\)"/);
+  assert.match(script, /editDriver\(id\)[\s\S]*onchange="onEditDriverCategoryCheckChange\(this\)"/);
+  assert.match(script, /updateDriverFromForm\(id\)[\s\S]*CategoriesLib\.resolveDriverCategorySelection\(db,\s*d,/);
 });

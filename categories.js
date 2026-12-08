@@ -639,6 +639,56 @@
     };
   }
 
+  /**
+   * Resolves a driver's primary category and category list during profile edits,
+   * honoring explicitly unchecked categories while preserving locked org categories.
+   */
+  function resolveDriverCategorySelection(db, driverObj, opts = {}){
+    const access = opts.access || { isGlobalAdmin: true, orgIds: [] };
+    const isGlobalAdmin = Boolean(access.isGlobalAdmin);
+    const orgSet = new Set((Array.isArray(access.orgIds) ? access.orgIds : []).map(normalizeOrganizationId));
+    const canEditCat = cid => !cid || isGlobalAdmin || orgSet.has(getCategoryOrganizationId(db, cid));
+    const normList = arr => [...new Set(
+      (Array.isArray(arr) ? arr : [])
+        .map(c => String(c ?? '').trim())
+        .filter(Boolean)
+        .map(c => normalizeCategoryId(db, c))
+        .filter(Boolean)
+    )];
+
+    const existingPrimary = String(driverObj?.category ?? '').trim()
+      ? normalizeCategoryId(db, driverObj.category)
+      : '';
+    const existingCats = normList(driverObj?.categories);
+    const preservedLocked = isGlobalAdmin
+      ? []
+      : [...new Set([...existingCats, ...(existingPrimary ? [existingPrimary] : [])].filter(cid => cid && !canEditCat(cid)))];
+
+    const checkedEditable = normList(opts.checkedCategories).filter(canEditCat);
+    const uncheckedSet = new Set(normList(opts.uncheckedCategories).filter(canEditCat));
+
+    let selectedCategories = opts.hasCategoryCheckboxes
+      ? [...new Set([...checkedEditable, ...preservedLocked])]
+      : [...new Set([...existingCats.filter(c => !uncheckedSet.has(c)), ...preservedLocked])];
+
+    const rawPrimary = String(opts.primaryCategory ?? '').trim();
+    const normPrimary = rawPrimary ? normalizeCategoryId(db, rawPrimary) : '';
+    const primaryWasExplicitlyUnchecked = Boolean(normPrimary && uncheckedSet.has(normPrimary));
+    const canEditExistingPrimary = !existingPrimary || canEditCat(existingPrimary);
+
+    let nextCategory = '';
+    if(normPrimary && canEditCat(normPrimary) && !primaryWasExplicitlyUnchecked){
+      nextCategory = normPrimary;
+      selectedCategories = [normPrimary, ...selectedCategories.filter(c => c !== normPrimary)];
+    }else if(primaryWasExplicitlyUnchecked || !normPrimary){
+      nextCategory = canEditExistingPrimary ? (selectedCategories[0] || '') : existingPrimary;
+    }else{
+      nextCategory = canEditExistingPrimary ? (selectedCategories[0] || existingPrimary || '') : existingPrimary;
+    }
+
+    return { category: nextCategory, categories: selectedCategories };
+  }
+
   return {
     DEFAULT_ORG_ID,
     ALL_ORGS_ID,
@@ -680,6 +730,7 @@
     getDriverLegacyTitlesForCategory,
     setDriverLegacyTitlesForCategory,
     getDriverTotalLegacyTitles,
-    getCategoryUsage
+    getCategoryUsage,
+    resolveDriverCategorySelection
   };
 });
