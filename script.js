@@ -687,7 +687,7 @@ function currentOrgId(){
   return OrgLib.DEFAULT_ORG_ID;
 }
 function activeOrganization(){
-  if(!OrgLib)return {id:'org_minizrd',name:'RACE GLOBAL',acronym:'RACE GLOBAL',logo:'racecore-logo.png',country:'República Dominicana',disciplines:['miniz'],defaultDiscipline:'miniz'};
+  if(!OrgLib)return {id:'org_minizrd',name:'MiniZRD',acronym:'MINIZRD',logo:'logo.png',country:'República Dominicana',disciplines:['miniz'],defaultDiscipline:'miniz'};
   return OrgLib.getOrganization(db,currentOrgId());
 }
 function getDisciplineInfo(disciplineId){
@@ -1784,7 +1784,7 @@ function renderRankScopeBar(){
   bar.innerHTML=`
     <div class="rankScopePills">
       <button type="button" class="rankScopeBtn ${currentRankScope==='org'?'active':''}" onclick="setRankScope('org')">🏢 ${esc(org?org.name:'Organización')}</button>
-      ${hasMultipleOrgs?`<button type="button" class="rankScopeBtn ${currentRankScope==='global'?'active':''}" onclick="setRankScope('global')">🌐 RACECORE Global</button>`:''}
+      ${hasMultipleOrgs?`<button type="button" class="rankScopeBtn ${currentRankScope==='global'?'active':''}" onclick="setRankScope('global')">🌐 RACE GLOBAL</button>`:''}
       ${hasMultipleDiscs?`<button type="button" class="rankScopeBtn ${currentRankScope==='discipline'?'active':''}" onclick="setRankScope('discipline')">🏁 Por Disciplina</button>`:''}
       <button type="button" class="rankScopeBtn ${currentRankScope==='class'?'active':''}" onclick="setRankScope('class')">🎯 Por Clase Competitiva</button>
     </div>
@@ -2206,15 +2206,16 @@ function renderTopOrgBar(){
   const curId=currentOrgId();
   if(sel){
     const visibleOrgs=orgs.filter(o=>!o.archived||o.id===curId);
-    sel.innerHTML=visibleOrgs.map(o=>`<option value="${esc(o.id)}" ${o.id===curId?'selected':''}>${esc(o.name)}${o.country?' · '+esc(o.country):''}</option>`).join('')+
-      (visibleOrgs.length>1?`<option value="ALL" ${curId==='ALL'?'selected':''}>🌐 Todas las organizaciones (RACECORE)</option>`:'');
+    sel.innerHTML=
+      `<option value="ALL" ${curId==='ALL'?'selected':''}>🌐 RACE GLOBAL</option>`+
+      visibleOrgs.map(o=>`<option value="${esc(o.id)}" ${o.id===curId?'selected':''}>${esc(o.name)}${o.country?' · '+esc(o.country):''}</option>`).join('');
     sel.value=curId;
   }
   const badge=document.getElementById('orgActiveBadge');
   if(badge){
     const org=activeOrganization();
     if(curId==='ALL'||!org){
-      badge.innerHTML=`<span class="orgBadgeChip all">🌐 <b>RACECORE Global</b> · ${orgs.length} organización${orgs.length===1?'':'es'}</span>`;
+      badge.innerHTML=`<span class="orgBadgeChip all"><img src="racecore-logo.png" class="orgBadgeLogo" alt="RACE GLOBAL"><b>RACE GLOBAL</b><span class="orgBadgeMeta">${orgs.length} org.</span></span>`;
     }else{
       const logoImg=org.logo?`<img src="${esc(org.logo)}" class="orgBadgeLogo" alt="${esc(org.name)}" onerror="this.style.display='none'">`:'';
       const discText=(org.disciplines||['miniz']).map(did=>getDisciplineInfo(did).acronym).join(' · ');
@@ -4629,7 +4630,7 @@ async function updateOrganizationFromForm(id){
 
 async function deleteOrganization(id){
   if(!isAdmin||!OrgLib)return alert('Debes iniciar sesión como administrador.');
-  if(id===OrgLib.DEFAULT_ORG_ID)return alert('RACE GLOBAL es la organización oficial base y no puede eliminarse.');
+  if(id===OrgLib.DEFAULT_ORG_ID)return alert('MiniZRD es la organización oficial base y no puede eliminarse.');
   const org=(db.organizations||[]).find(o=>o.id===id);
   if(!org)return;
   const sCount=OrgLib.getOrganizationSeasons(db,id,true).length;

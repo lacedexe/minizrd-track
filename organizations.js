@@ -18,11 +18,11 @@
 
   const DEFAULT_MINIZRD_ORG = {
     id: DEFAULT_ORG_ID,
-    name: 'RACE GLOBAL',
-    acronym: 'RACE GLOBAL',
-    logo: 'racecore-logo.png',
+    name: 'MiniZRD',
+    acronym: 'MINIZRD',
+    logo: 'logo.png',
     country: 'República Dominicana',
-    description: 'Organización oficial principal de RACECORE. Agrupa las competiciones, campeonatos y estadísticas oficiales.',
+    description: 'Liga oficial de automovilismo Mini-Z de República Dominicana. Primera organización oficial integrada en RACECORE.',
     disciplines: ['miniz'],
     defaultDiscipline: 'miniz',
     admins: [],
@@ -90,18 +90,18 @@
     const existingOrgs = Array.isArray(db.organizations) ? db.organizations : [];
     const orgMap = new Map();
 
-    // Always guarantee the base official organization (RACE GLOBAL, preserving id org_minizrd so zero historical data is lost)
+    // Always guarantee MiniZRD is preserved as official base organization (with logo.png)
     const savedBase = existingOrgs.find(o => o && o.id === DEFAULT_ORG_ID);
-    const upgradedName = (!savedBase?.name || savedBase.name === 'MiniZRD') ? DEFAULT_MINIZRD_ORG.name : savedBase.name;
-    const upgradedAcronym = (!savedBase?.acronym || savedBase.acronym === 'MINIZRD') ? DEFAULT_MINIZRD_ORG.acronym : savedBase.acronym;
-    const upgradedLogo = (!savedBase?.logo || savedBase.logo === 'logo.png') ? DEFAULT_MINIZRD_ORG.logo : savedBase.logo;
+    const restoredName = (!savedBase?.name || savedBase.name === 'RACE GLOBAL') ? DEFAULT_MINIZRD_ORG.name : savedBase.name;
+    const restoredAcronym = (!savedBase?.acronym || savedBase.acronym === 'RACE GLOBAL') ? DEFAULT_MINIZRD_ORG.acronym : savedBase.acronym;
+    const restoredLogo = (!savedBase?.logo || savedBase.logo === 'racecore-logo.png') ? DEFAULT_MINIZRD_ORG.logo : savedBase.logo;
     orgMap.set(DEFAULT_ORG_ID, {
       ...DEFAULT_MINIZRD_ORG,
       ...(savedBase || {}),
       id: DEFAULT_ORG_ID,
-      name: upgradedName,
-      acronym: upgradedAcronym,
-      logo: upgradedLogo,
+      name: restoredName,
+      acronym: restoredAcronym,
+      logo: restoredLogo,
       disciplines: Array.isArray(savedBase?.disciplines) && savedBase.disciplines.length
         ? [...new Set(savedBase.disciplines)]
         : ['miniz'],

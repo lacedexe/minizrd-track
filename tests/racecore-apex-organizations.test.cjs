@@ -70,11 +70,11 @@ test('4, 5 & 10. Non-destructive migration preserves 100% of MiniZRD data as fir
 
   OrgLib.ensureOrganizationsMigration(legacyDb);
 
-  // Base official organization is RACE GLOBAL (preserving id org_minizrd so zero historical data is lost)
+  // MiniZRD is preserved as first official built-in organization with original logo.png
   assert.equal(legacyDb.organizations.length, 1);
   assert.equal(legacyDb.organizations[0].id, 'org_minizrd');
-  assert.equal(legacyDb.organizations[0].name, 'RACE GLOBAL');
-  assert.equal(legacyDb.organizations[0].logo, 'racecore-logo.png');
+  assert.equal(legacyDb.organizations[0].name, 'MiniZRD');
+  assert.equal(legacyDb.organizations[0].logo, 'logo.png');
   assert.equal(legacyDb.organizations[0].builtin, true);
   assert.equal(legacyDb.activeOrganization, 'org_minizrd');
 
@@ -166,7 +166,7 @@ test('7 & 10. Configurable drop-worst rounds, custom org/discipline validation, 
   assert.equal(validOrg.ok, true);
   assert.equal(validOrg.data.defaultDiscipline, 'simracing');
 
-  const dupOrg = OrgLib.validateOrganizationInput(db, { name: 'RACE GLOBAL', acronym: 'RACE GLOBAL' });
+  const dupOrg = OrgLib.validateOrganizationInput(db, { name: 'MiniZRD', acronym: 'MINIZRD' });
   assert.equal(dupOrg.ok, false);
 
   const validDisc = OrgLib.validateDisciplineInput(db, { name: 'Time Attack', acronym: 'TA', icon: '⏱️', color: '#E60012', difficultyWeight: 86 });
