@@ -10,6 +10,7 @@ const script = fs.readFileSync(path.join(root, 'script.js'), 'utf8');
 const analysis = fs.readFileSync(path.join(root, 'analysis.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 const OrgLib = require(path.join(root, 'organizations.js'));
+const CategoriesLib = require(path.join(root, 'categories.js'));
 const FirebaseSync = require(path.join(root, 'firebase-sync.js'));
 
 test('1 & 2. RACECORE brand assets, favicon, and preserved MiniZRD org logo all exist', () => {
@@ -206,4 +207,118 @@ test('7 & 10. Configurable drop-worst rounds, custom org/discipline validation, 
   assert.match(html, /id="newOrgDriversList"/);
   assert.match(script, /function renderOrgDriversChecklist\(/);
   assert.match(script, /id="editOrgDriversList"/);
+});
+
+test('11. Organization-scoped categories enforce mandatory org, isolate standings/filters, and allow same name across orgs', () => {
+  const db = {
+    organizations: [
+      { ...OrgLib.DEFAULT_MINIZRD_ORG },
+      { id: 'org_adorc', name: 'ADOCAR RC', acronym: 'ADORC', country: 'República Dominicana', disciplines: ['miniz'], defaultDiscipline: 'miniz' }
+    ],
+    categories: [],
+    seasons: [
+      { id: 's_miniz', name: 'Copa MiniZ GTS', organizationId: 'org_minizrd', category: 'GT', driverIds: ['d1'] },
+      { id: 's_adorc_orphan', name: 'Copa ADOCAR 1/8', organizationId: 'org_adorc', category: 'cat_adorc_18', driverIds: ['d1'] }
+    ],
+    races: [],
+    drivers: [{ id: 'd1', name: 'Carlos', organizationIds: ['org_minizrd', 'org_adorc'] }],
+    tracks: [],
+    newsHistory: []
+  };
+
+  OrgLib.ensureOrganizationsMigration(db);
+  CategoriesLib.ensureCategoriesCatalog(db);
+
+  // Existing MiniZRD categories are preserved and strictly linked to org_minizrd
+  for (const legacyId of ['GT', 'GTP', 'LM_GYRO', 'PRO_AM']) {
+    const cat = db.categories.find(c => c.id === legacyId);
+    assert.ok(cat, `Expected MiniZRD category ${legacyId} to exist`);
+    assert.equal(cat.organizationId, 'org_minizrd');
+  }
+  // Orphan category from ADOCAR RC season recovers linked to org_adorc
+  const recovered = db.categories.find(c => c.id === 'cat_adorc_18');
+  assert.ok(recovered);
+  assert.equal(recovered.organizationId, 'org_adorc');
+
+  // Mandatory organization check when creating category from Admin
+  const missingOrg = CategoriesLib.validateCategoryInput(db, {
+    name: '1/8 GT Nitro',
+    acronym: '1/8 GT',
+    color: '#ef4444',
+    organizationId: '',
+    requireOrganization: true
+  });
+  assert.equal(missingOrg.ok, false);
+
+  const allOrgInvalid = CategoriesLib.validateCategoryInput(db, {
+    name: '1/8 GT Nitro',
+    acronym: '1/8 GT',
+    color: '#ef4444',
+    organizationId: 'ALL',
+    requireOrganization: true
+  });
+  assert.equal(allOrgInvalid.ok, false);
+
+  // Two different organizations CAN have categories with the EXACT SAME name & acronym (e.g. GTS / PRO/AM)
+  const sameNameDifferentOrg = CategoriesLib.validateCategoryInput(db, {
+    name: 'GTS',
+    acronym: 'GTS',
+    color: '#164FDB',
+    organizationId: 'org_adorc',
+    requireOrganization: true
+  });
+  assert.equal(sameNameDifferentOrg.ok, true);
+  assert.equal(sameNameDifferentOrg.data.organizationId, 'org_adorc');
+
+  const adorcGtsId = 'cat_adorc_gts_unique';
+  db.categories.push({
+    id: adorcGtsId,
+    ...sameNameDifferentOrg.data,
+    archived: false,
+    order: db.categories.length
+  });
+  CategoriesLib.ensureCategoriesCatalog(db);
+
+  // Same name inside the SAME organization is still rejected
+  const dupWithinAdorc = CategoriesLib.validateCategoryInput(db, {
+    name: 'GTS',
+    acronym: 'GTS2',
+    color: '#22c55e',
+    organizationId: 'org_adorc',
+    requireOrganization: true
+  });
+  assert.equal(dupWithinAdorc.ok, false);
+
+  const dupWithinMiniz = CategoriesLib.validateCategoryInput(db, {
+    name: 'GTS',
+    acronym: 'GTS2',
+    color: '#22c55e',
+    organizationId: 'org_minizrd',
+    requireOrganization: true
+  });
+  assert.equal(dupWithinMiniz.ok, false);
+
+  // Strict organization separation: creating a championship for ADOCAR RC only sees ADOCAR RC categories
+  const minizCats = CategoriesLib.getCategoriesForOrganization(db, 'org_minizrd', false);
+  const adorcCats = CategoriesLib.getCategoriesForOrganization(db, 'org_adorc', false);
+  const adorcViaOrgLib = OrgLib.getOrganizationCategories(db, 'org_adorc', false);
+  assert.deepEqual(minizCats.map(c => c.id), ['GT', 'GTP', 'LM_GYRO', 'PRO_AM']);
+  assert.deepEqual(adorcCats.map(c => c.id), ['cat_adorc_18', adorcGtsId]);
+  assert.deepEqual(adorcViaOrgLib.map(c => c.id), ['cat_adorc_18', adorcGtsId]);
+
+  // Scoped normalization resolves 'GTS' to ADOCAR RC's own category ID within org_adorc and to 'GT' within org_minizrd
+  assert.equal(CategoriesLib.normalizeCategoryId(db, 'GTS', 'org_adorc'), adorcGtsId);
+  assert.equal(CategoriesLib.normalizeCategoryId(db, 'GTS', 'org_minizrd'), 'GT');
+  assert.equal(CategoriesLib.normalizeCategoryId(db, adorcGtsId), adorcGtsId);
+  assert.equal(CategoriesLib.getCategoryOrganizationId(db, adorcGtsId), 'org_adorc');
+  assert.equal(CategoriesLib.getCategoryOrganizationId(db, 'GT'), 'org_minizrd');
+
+  // Frontend UI & logic hooks for Organización -> Categorías -> Campeonatos
+  assert.match(html, /id="newCatOrg"/);
+  assert.match(html, /id="adminCatOrgFilter"/);
+  assert.match(html, /id="seasonOrgSelect"/);
+  assert.match(script, /function getOrgCategoryObjects\(/);
+  assert.match(script, /function renderSeasonCategoryRadiosForOrg\(/);
+  assert.match(script, /function onSeasonOrgChange\(/);
+  assert.match(script, /requireOrganization:true/);
 });

@@ -193,6 +193,16 @@
     return list.find(d => d.id === disciplineId) || list.find(d => d.id === 'miniz') || list[0];
   }
 
+  function getOrganizationCategories(db, orgId, includeArchived = false) {
+    const all = Array.isArray(db?.categories) ? db.categories : [];
+    const filtered = (!orgId || orgId === ALL_ORGS_ID)
+      ? all
+      : all.filter(c => (String(c?.organizationId || DEFAULT_ORG_ID).trim() || DEFAULT_ORG_ID) === orgId);
+    return (includeArchived ? filtered : filtered.filter(c => !c?.archived))
+      .slice()
+      .sort((a, b) => (Number(a?.order) || 0) - (Number(b?.order) || 0));
+  }
+
   function getOrganizationSeasons(db, orgId, includeArchived = true) {
     const all = Array.isArray(db?.seasons) ? db.seasons : [];
     const filtered = (!orgId || orgId === ALL_ORGS_ID)
@@ -396,6 +406,7 @@
     ensureOrganizationsMigration,
     getOrganization,
     getDiscipline,
+    getOrganizationCategories,
     getOrganizationSeasons,
     getOrganizationRaces,
     getOrganizationTracks,

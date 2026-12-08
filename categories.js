@@ -5,6 +5,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function(){
   'use strict';
 
+  const DEFAULT_ORG_ID = 'org_minizrd';
+  const ALL_ORGS_ID = 'ALL';
   const DEFAULT_CUSTOM_COMPETITIVE_WEIGHT = 60;
   const MIN_COMPETITIVE_WEIGHT = 10;
   const MAX_COMPETITIVE_WEIGHT = 100;
@@ -29,6 +31,7 @@
       name: 'GTS',
       acronym: 'GTS',
       color: '#f59e0b',
+      organizationId: DEFAULT_ORG_ID,
       description: 'Categoría oficial GTS de MiniZRD.',
       icon: '🏎️',
       className: 'gt',
@@ -41,6 +44,7 @@
       name: 'GTP',
       acronym: 'GTP',
       color: '#ef4444',
+      organizationId: DEFAULT_ORG_ID,
       description: 'Categoría oficial GTP de MiniZRD.',
       icon: '⚡',
       className: 'gtp',
@@ -53,6 +57,7 @@
       name: 'LM GYRO',
       acronym: 'LM GYRO',
       color: '#22c55e',
+      organizationId: DEFAULT_ORG_ID,
       description: 'Categoría oficial LM GYRO de MiniZRD.',
       icon: '🟢',
       className: 'lmgyro',
@@ -65,6 +70,7 @@
       name: 'PRO/AM',
       acronym: 'PRO/AM',
       color: '#2563eb',
+      organizationId: DEFAULT_ORG_ID,
       description: 'Categoría oficial PRO/AM de MiniZRD.',
       icon: '🔵',
       className: 'proam',
@@ -100,6 +106,11 @@
     '#84cc16', '#14b8a6', '#eab308', '#6366f1'
   ]);
 
+  function normalizeOrganizationId(value){
+    const raw = String(value || '').trim();
+    return (raw && raw !== ALL_ORGS_ID) ? raw : DEFAULT_ORG_ID;
+  }
+
   function cloneCategory(cat, fallbackOrder = 0){
     const id = String(cat?.id || '').trim();
     const color = normalizeHexColor(cat?.color, '#3b82f6');
@@ -108,6 +119,7 @@
     const fallbackWeight = DEFAULT_COMPETITIVE_WEIGHTS[id] ?? DEFAULT_CUSTOM_COMPETITIVE_WEIGHT;
     return {
       id,
+      organizationId: normalizeOrganizationId(cat?.organizationId),
       name,
       acronym,
       color,
@@ -210,24 +222,42 @@
     return Array.isArray(db?.categories) ? db.categories : [];
   }
 
-  function normalizeCategoryId(db, value){
+  function normalizeCategoryId(db, value, organizationId = null){
     const raw = String(value ?? '').trim();
     const list = listFromDb(db);
+    const hasScopedOrg = Boolean(organizationId && organizationId !== ALL_ORGS_ID);
+    const scopedList = hasScopedOrg
+      ? list.filter(c => c && normalizeOrganizationId(c.organizationId) === organizationId)
+      : list;
+
     if(!raw){
+      const firstScopedActive = scopedList.find(c => c && !c.archived);
+      if(firstScopedActive) return firstScopedActive.id;
+      if(scopedList[0]) return scopedList[0].id;
       const firstActive = list.find(c => c && !c.archived);
       return firstActive?.id || list[0]?.id || 'GT';
     }
 
-    // 1. Coincidencia exacta por id en catálogo
+    // 1. Coincidencia exacta por id en catálogo (garantiza separación entre organizaciones con mismo nombre)
     const exactId = list.find(c => c && c.id === raw);
     if(exactId) return exactId.id;
 
-    // 2. Alias heredados oficiales (GTS -> GT, LM GYRO -> LM_GYRO, PRO/AM -> PRO_AM)
+    // 2. Si se indicó una organización específica, buscar primero por nombre/siglas dentro de esa organización
+    const lower = raw.toLowerCase();
+    if(hasScopedOrg){
+      const byScopedAttr = scopedList.find(c => c && (
+        String(c.id || '').trim().toLowerCase() === lower ||
+        String(c.acronym || '').trim().toLowerCase() === lower ||
+        String(c.name || '').trim().toLowerCase() === lower
+      ));
+      if(byScopedAttr) return byScopedAttr.id;
+    }
+
+    // 3. Alias heredados oficiales de MiniZRD (GTS -> GT, LM GYRO -> LM_GYRO, PRO/AM -> PRO_AM)
     const legacy = resolveLegacyAlias(raw);
     if(legacy) return legacy;
 
-    // 3. Coincidencia insensible a mayúsculas por id, acronym o name
-    const lower = raw.toLowerCase();
+    // 4. Coincidencia insensible a mayúsculas por id, acronym o name
     const byAttr = list.find(c => c && (
       String(c.id || '').trim().toLowerCase() === lower ||
       String(c.acronym || '').trim().toLowerCase() === lower ||
@@ -235,7 +265,7 @@
     ));
     if(byAttr) return byAttr.id;
 
-    // 4. Conservar cualquier ID personalizado sin colapsarlo a GT
+    // 5. Conservar cualquier ID personalizado sin colapsarlo a GT
     return raw;
   }
 
@@ -256,6 +286,7 @@
         ...base,
         ...rawCat,
         id,
+        organizationId: normalizeOrganizationId(rawCat.organizationId || base.organizationId),
         name: String(rawCat.name || base.name).trim(),
         acronym: String(rawCat.acronym || rawCat.name || base.acronym).trim(),
         color: normalizeHexColor(rawCat.color, base.color),
@@ -269,7 +300,7 @@
       if(!byId.has(id)) byId.set(id, merged);
     });
 
-    // Garantizar que las 4 categorías predeterminadas existan sin sobrescribir cambios ya guardados
+    // Garantizar que las 4 categorías predeterminadas de MiniZRD existan sin sobrescribir cambios ya guardados
     DEFAULT_CATEGORIES.forEach(defCat => {
       if(!byId.has(defCat.id)){
         byId.set(defCat.id, cloneCategory(defCat, defCat.order));
@@ -278,28 +309,38 @@
 
     // Detectar IDs históricos en temporadas, carreras, pilotos, pistas y noticias para no dejar huérfanos
     const referencedIds = new Set();
-    const collectId = (val) => {
+    const referencedOrgByCatId = new Map();
+    const collectId = (val, orgId = null) => {
       if(!val) return;
       const resolved = resolveLegacyAlias(val) || String(val).trim();
-      if(resolved) referencedIds.add(resolved);
+      if(resolved){
+        referencedIds.add(resolved);
+        if(orgId && orgId !== ALL_ORGS_ID && !referencedOrgByCatId.has(resolved)){
+          referencedOrgByCatId.set(resolved, String(orgId).trim());
+        }
+      }
     };
-    (db.seasons || []).forEach(s => collectId(s?.category));
-    (db.races || []).forEach(r => collectId(r?.category));
+    (db.seasons || []).forEach(s => collectId(s?.category, s?.organizationId));
+    (db.races || []).forEach(r => {
+      const s = (db.seasons || []).find(ss => ss.id === r?.seasonId);
+      collectId(r?.category, s?.organizationId);
+    });
     (db.drivers || []).forEach(d => {
-      collectId(d?.category);
-      if(Array.isArray(d?.categories)) d.categories.forEach(collectId);
+      const fallbackOrg = Array.isArray(d?.organizationIds) && d.organizationIds.length === 1 ? d.organizationIds[0] : null;
+      collectId(d?.category, fallbackOrg);
+      if(Array.isArray(d?.categories)) d.categories.forEach(c => collectId(c, fallbackOrg));
       if(d?.career?.categoryTitles && typeof d.career.categoryTitles === 'object'){
-        Object.keys(d.career.categoryTitles).forEach(collectId);
+        Object.keys(d.career.categoryTitles).forEach(c => collectId(c, fallbackOrg));
       }
     });
     (db.tracks || []).forEach(t => {
       if(t?.records && typeof t.records === 'object'){
-        Object.keys(t.records).forEach(collectId);
+        Object.keys(t.records).forEach(c => collectId(c, t?.organizationId));
       }
     });
     (db.newsHistory || []).forEach(n => {
-      collectId(n?.cat);
-      if(Array.isArray(n?.categoryIds)) n.categoryIds.forEach(collectId);
+      collectId(n?.cat, n?.organizationId);
+      if(Array.isArray(n?.categoryIds)) n.categoryIds.forEach(c => collectId(c, n?.organizationId));
     });
 
     let nextOrder = byId.size;
@@ -307,6 +348,7 @@
       if(!byId.has(id)){
         byId.set(id, cloneCategory({
           id,
+          organizationId: referencedOrgByCatId.get(id) || DEFAULT_ORG_ID,
           name: id.replace(/_/g, ' '),
           acronym: id.replace(/_/g, ' ').slice(0, 12),
           color: '#38bdf8',
@@ -320,7 +362,7 @@
 
     const sorted = Array.from(byId.values())
       .sort((a, b) => (a.order - b.order) || String(a.name).localeCompare(String(b.name)))
-      .map((cat, idx) => ({ ...cat, order: idx }));
+      .map((cat, idx) => ({ ...cat, organizationId: normalizeOrganizationId(cat.organizationId), order: idx }));
 
     db.categories = sorted;
     return db.categories;
@@ -349,6 +391,22 @@
 
   function getAllCategoryIds(db){
     return getAllCategories(db, true).map(c => c.id);
+  }
+
+  function getCategoriesForOrganization(db, orgId, includeArchived = false){
+    const list = getAllCategories(db, includeArchived);
+    if(!orgId || orgId === ALL_ORGS_ID) return list;
+    return list.filter(c => normalizeOrganizationId(c.organizationId) === orgId);
+  }
+
+  function getCategoryOrganizationId(db, value){
+    const raw = String(value ?? '').trim();
+    const list = getAllCategories(db, true);
+    const exact = list.find(c => c.id === raw);
+    if(exact) return normalizeOrganizationId(exact.organizationId);
+    const id = normalizeCategoryId(db, value);
+    const found = list.find(c => c.id === id);
+    return normalizeOrganizationId(found?.organizationId);
   }
 
   function getCategoryById(db, value){
@@ -385,6 +443,21 @@
     const acronym = String(input.acronym || '').trim();
     const description = String(input.description || '').trim();
     const rawColor = String(input.color || '').trim();
+    const current = editingId ? getAllCategories(db, true).find(c => c.id === editingId) : null;
+
+    const rawOrgId = String(input.organizationId ?? '').trim();
+    if(input.requireOrganization && (!rawOrgId || rawOrgId === ALL_ORGS_ID)){
+      return { ok: false, error: 'Debes seleccionar obligatoriamente la organización a la que pertenece esta categoría.' };
+    }
+    if(rawOrgId && rawOrgId !== ALL_ORGS_ID && Array.isArray(db?.organizations) && db.organizations.length){
+      const orgExists = db.organizations.some(o => o && o.id === rawOrgId);
+      if(!orgExists){
+        return { ok: false, error: 'La organización seleccionada no existe en RACECORE.' };
+      }
+    }
+    const organizationId = (rawOrgId && rawOrgId !== ALL_ORGS_ID)
+      ? rawOrgId
+      : normalizeOrganizationId(current?.organizationId);
 
     if(name.length < 2 || name.length > 60){
       return { ok: false, error: 'El nombre completo de la categoría debe tener entre 2 y 60 caracteres.' };
@@ -398,9 +471,8 @@
     const color = normalizeHexColor(rawColor);
 
     let competitiveWeight = DEFAULT_CUSTOM_COMPETITIVE_WEIGHT;
-    if(editingId){
-      const current = getAllCategories(db, true).find(c => c.id === editingId);
-      if(current) competitiveWeight = normalizeCompetitiveWeight(current.competitiveWeight, DEFAULT_COMPETITIVE_WEIGHTS[current.id] ?? DEFAULT_CUSTOM_COMPETITIVE_WEIGHT);
+    if(current){
+      competitiveWeight = normalizeCompetitiveWeight(current.competitiveWeight, DEFAULT_COMPETITIVE_WEIGHTS[current.id] ?? DEFAULT_CUSTOM_COMPETITIVE_WEIGHT);
     }
     if(input.competitiveWeight !== undefined && input.competitiveWeight !== null && String(input.competitiveWeight).trim() !== ''){
       const rawW = Number(input.competitiveWeight);
@@ -410,20 +482,24 @@
       competitiveWeight = Math.round(rawW);
     }
 
-    const others = getAllCategories(db, true).filter(c => c.id !== editingId);
+    // Validación de duplicados EXCLUSIVAMENTE dentro de la misma organización:
+    // dos organizaciones distintas pueden tener categorías con el mismo nombre o siglas sin mezclarse.
+    const othersInSameOrg = getAllCategories(db, true).filter(c =>
+      c.id !== editingId && normalizeOrganizationId(c.organizationId) === organizationId
+    );
     const nameLower = name.toLowerCase();
     const acronymLower = acronym.toLowerCase();
 
-    if(others.some(c => String(c.name || '').trim().toLowerCase() === nameLower)){
-      return { ok: false, error: `Ya existe otra categoría con el nombre "${name}".` };
+    if(othersInSameOrg.some(c => String(c.name || '').trim().toLowerCase() === nameLower)){
+      return { ok: false, error: `Ya existe otra categoría con el nombre "${name}" en esta organización.` };
     }
-    if(others.some(c => String(c.acronym || '').trim().toLowerCase() === acronymLower)){
-      return { ok: false, error: `Ya existe otra categoría con las siglas "${acronym}".` };
+    if(othersInSameOrg.some(c => String(c.acronym || '').trim().toLowerCase() === acronymLower)){
+      return { ok: false, error: `Ya existe otra categoría con las siglas "${acronym}" en esta organización.` };
     }
 
     return {
       ok: true,
-      data: { name, acronym, color, description, competitiveWeight }
+      data: { name, acronym, color, description, competitiveWeight, organizationId }
     };
   }
 
@@ -564,6 +640,8 @@
   }
 
   return {
+    DEFAULT_ORG_ID,
+    ALL_ORGS_ID,
     DEFAULT_CUSTOM_COMPETITIVE_WEIGHT,
     MIN_COMPETITIVE_WEIGHT,
     MAX_COMPETITIVE_WEIGHT,
@@ -573,6 +651,7 @@
     LEGACY_RECORD_FIELDS,
     LEGACY_TITLE_FIELDS,
     QUICK_COLOR_SWATCHES,
+    normalizeOrganizationId,
     normalizeCompetitiveWeight,
     getCategoryCompetitiveWeight,
     getMaxCategoryCompetitiveWeight,
@@ -592,6 +671,8 @@
     getArchivedCategories,
     getActiveCategoryIds,
     getAllCategoryIds,
+    getCategoriesForOrganization,
+    getCategoryOrganizationId,
     getCategoryById,
     validateCategoryInput,
     getTrackRecord,

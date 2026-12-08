@@ -5846,3 +5846,58 @@ nav#nav button.active::after{
 .h2hTeamLogo.fallback{
   color:#FFFFFF !important;
 }
+.catOrgTag{
+  display:inline-flex;
+  align-items:center;
+  margin-left:5px;
+  padding:1px 5px;
+  border-radius:999px;
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:.35px;
+  background:rgba(12,24,49,.12);
+  color:var(--navy);
+  vertical-align:middle;
+}
+.adminCatOrgPill{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:2px 9px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:800;
+  background:#EEF3FF;
+  color:#164FDB;
+  border:1px solid rgba(22,79,219,.24);
+}
+.adminCatOrgPill img{
+  width:15px;
+  height:15px;
+  border-radius:4px;
+  object-fit:contain;
+}
+.catEmptyOrgNotice{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  width:100%;
+  padding:10px 14px;
+  border-radius:10px;
+  background:#FEF7E6;
+  border:1px solid rgba(182,106,19,.35);
+  color:#92400E;
+  font-size:12px;
+  font-weight:700;
+}
+.profileCatOrgTag{
+  font-size:10px;
+  font-weight:800;
+  color:var(--electric);
+  background:#EEF3FF;
+  border:1px solid rgba(22,79,219,.2);
+  border-radius:999px;
+  padding:1px 7px;
+  margin-top:2px;
+  display:inline-block;
+}
