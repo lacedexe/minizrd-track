@@ -4,11 +4,12 @@
   if (root) root.MiniZRDMulticlass = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function() {
   const DEFAULT_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
-  const DEFAULT_LEVEL_PRESETS = [
-    { id: 'PRO', name: 'PRO', acronym: 'PRO', color: '#ef4444', order: 0 },
-    { id: 'AM', name: 'AM', acronym: 'AM', color: '#3b82f6', order: 1 },
-    { id: 'NOVATO', name: 'NOVATO', acronym: 'NOVATO', color: '#22c55e', order: 2 }
+  const DEFAULT_MULTICLASS_CLASSES = [
+    { id: 'GTS', name: 'GTS', acronym: 'GTS', color: '#f59e0b', order: 0 },
+    { id: 'MASTER', name: 'MASTER', acronym: 'MASTER', color: '#a855f7', order: 1 },
+    { id: 'PRO_AM', name: 'PRO/AM', acronym: 'PRO/AM', color: '#2563eb', order: 2 }
   ];
+  const DEFAULT_LEVEL_PRESETS = DEFAULT_MULTICLASS_CLASSES;
 
   function parsePointsInput(input, fallback = DEFAULT_POINTS) {
     const fb = Array.isArray(fallback) && fallback.length
@@ -69,10 +70,12 @@
    */
   function normalizeSeasonClasses(season, db, normalizeCategory) {
     if (!season || !season.multiclass) return [];
-    const palette = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#06b6d4', '#ec4899'];
-    const rawList = Array.isArray(season.classes) && season.classes.length
+    const palette = ['#f59e0b', '#a855f7', '#2563eb', '#ef4444', '#22c55e', '#06b6d4', '#ec4899'];
+    const rawList = Array.isArray(season.classes) && season.classes.length >= 2
       ? season.classes
-      : (Array.isArray(season.categories) && season.categories.length >= 2 ? season.categories : []);
+      : (Array.isArray(season.categories) && season.categories.length >= 2
+          ? season.categories
+          : DEFAULT_MULTICLASS_CLASSES);
 
     const seen = new Set();
     const out = [];
@@ -401,22 +404,86 @@
     return out;
   }
 
+  function assignDriverToClass(driverClasses, driverId, classId) {
+    const next = { ...(driverClasses && typeof driverClasses === 'object' ? driverClasses : {}) };
+    if (!driverId) return next;
+    if (!classId) {
+      delete next[driverId];
+    } else {
+      next[driverId] = String(classId).trim();
+    }
+    return next;
+  }
+
+  function removeDriverFromClasses(driverClasses, driverId) {
+    const next = { ...(driverClasses && typeof driverClasses === 'object' ? driverClasses : {}) };
+    if (driverId) delete next[driverId];
+    return next;
+  }
+
+  function getClassRosters(classes, driverClasses, allDrivers) {
+    const ordered = (Array.isArray(classes) && classes.length ? classes : DEFAULT_MULTICLASS_CLASSES)
+      .slice()
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const rosters = {};
+    ordered.forEach(c => { rosters[c.id] = []; });
+    const assignedIds = new Set();
+    const map = driverClasses && typeof driverClasses === 'object' ? driverClasses : {};
+    const driversList = Array.isArray(allDrivers) ? allDrivers : [];
+
+    driversList.forEach(d => {
+      if (!d || !d.id || assignedIds.has(d.id)) return;
+      const rawCid = map[d.id];
+      const matched = rawCid ? matchClassId(ordered, rawCid) : null;
+      if (matched && rosters[matched]) {
+        rosters[matched].push(d);
+        assignedIds.add(d.id);
+      }
+    });
+
+    const unassigned = driversList.filter(d => d && d.id && !assignedIds.has(d.id));
+    return { classes: ordered, rosters, unassigned, assignedIds: Array.from(assignedIds) };
+  }
+
+  function validateExclusiveDriverClasses(season, db, normalizeCategory) {
+    const classes = normalizeSeasonClasses(season, db, normalizeCategory);
+    const seen = new Map();
+    const duplicates = [];
+    const map = season?.driverClasses && typeof season.driverClasses === 'object' ? season.driverClasses : {};
+    Object.entries(map).forEach(([driverId, cid]) => {
+      if (!cid) return;
+      const matched = matchClassId(classes, cid) || String(cid);
+      if (seen.has(driverId) && seen.get(driverId) !== matched) {
+        duplicates.push(driverId);
+      }
+      seen.set(driverId, matched);
+    });
+    return { ok: duplicates.length === 0, duplicates };
+  }
+
   function getClassDriversInSeason(season, classId, seasonDrivers, races, normalizeRaceResults, normalizeCategory, db) {
     const classes = normalizeSeasonClasses(season, db, normalizeCategory);
     const cid = matchClassId(classes, classId) || String(classId || '').trim();
     const map = new Map();
     const byId = new Map((seasonDrivers || []).map(d => [d.id, d]));
+    const explicitMap = season?.driverClasses && typeof season.driverClasses === 'object' ? season.driverClasses : {};
 
+    // 1. Enrolled drivers whose assigned class in this season is strictly cid
     (seasonDrivers || []).forEach(d => {
+      if (!d || !d.id) return;
       const assigned = resolveDriverClassInSeason(season, d.id, d, null, normalizeCategory, db, false);
       if (assigned === cid) map.set(d.id, d);
     });
 
+    // 2. Include drivers from races in cid ONLY if they are not currently assigned to a different class
     (races || []).forEach(r => {
       const results = typeof normalizeRaceResults === 'function' ? normalizeRaceResults(r) : (r?.results || []);
       results.forEach(x => {
         const entryClass = x.classId ? (matchClassId(classes, x.classId) || String(x.classId).trim()) : null;
-        if (entryClass === cid && byId.has(x.driverId)) {
+        if (entryClass !== cid) return;
+        const currentAssigned = explicitMap[x.driverId] ? matchClassId(classes, explicitMap[x.driverId]) : null;
+        if (currentAssigned && currentAssigned !== cid) return;
+        if (byId.has(x.driverId)) {
           map.set(x.driverId, byId.get(x.driverId));
         }
       });
@@ -523,6 +590,7 @@
 
   return {
     DEFAULT_POINTS,
+    DEFAULT_MULTICLASS_CLASSES,
     DEFAULT_LEVEL_PRESETS,
     parsePointsInput,
     formatPointsInput,
@@ -537,6 +605,10 @@
     pointsForScoring,
     maxPointsPerRoundForScoring,
     resolveDriverClassInSeason,
+    assignDriverToClass,
+    removeDriverFromClasses,
+    getClassRosters,
+    validateExclusiveDriverClasses,
     computeRaceClassPositionsAndPoints,
     compareStandingsEntries,
     computeClassSeasonStats,

@@ -2608,7 +2608,7 @@ function renderMulticlassTabsBar(tabsId, hintId, season, activeTab, handlerName)
   const resolved = getValidatedClassTab(season, activeTab);
   const totalDrivers = standings(season.id).length;
   wrap.classList.remove('hidden');
-  wrap.innerHTML = `<button type="button" role="tab" aria-selected="${resolved==='GENERAL'?'true':'false'}" class="mcTabBtn ${resolved==='GENERAL'?'active':''}" onclick="${handlerName}('GENERAL')">General <span class="mcTabCount">${totalDrivers}</span></button>` +
+  wrap.innerHTML = `<button type="button" role="tab" aria-selected="${resolved==='GENERAL'?'true':'false'}" class="mcTabBtn ${resolved==='GENERAL'?'active':''}" onclick="${handlerName}('GENERAL')">GENERAL <span class="mcTabCount">${totalDrivers}</span></button>` +
     classes.map(co => {
       const count = classStandings(season.id, co.id).length;
       return `<button type="button" role="tab" aria-selected="${resolved===co.id?'true':'false'}" class="mcTabBtn mcTabClass ${resolved===co.id?'active':''}" style="${CategoriesLib.buildCategoryStyleVars(co)}" onclick="${handlerName}('${esc(co.id)}')"><span class="mcTabDot"></span>${esc(co.acronym)} <span class="mcTabCount">${count}</span></button>`;
@@ -4214,18 +4214,19 @@ function renderAdmin(a){
 }
 
 const mcFormDrafts={new:[],cfg:[],edit:[]};
+const mcRosterDrafts={new:{},cfg:{},edit:{}};
 
 function getMulticlassFormIds(prefix){
-  if(prefix==='cfg')return {list:'cfgClassList',genPts:'cfgGeneralPoints',genPole:'cfgGeneralPole',toggle:'cfgMulticlassToggle',panel:'cfgMulticlassConfig',suggest:null};
-  if(prefix==='edit')return {list:'editClassList',genPts:'editGeneralPoints',genPole:'editGeneralPole',toggle:'editMulticlassToggle',panel:'editMulticlassConfig',suggest:'editSeasonSuggestBar'};
-  return {list:'newSeasonClassList',genPts:'seasonGeneralPoints',genPole:'seasonGeneralPole',toggle:'seasonMulticlassToggle',panel:'seasonMulticlassConfig',suggest:'newSeasonSuggestBar'};
+  if(prefix==='cfg')return {list:'cfgClassList',roster:'cfgClassRoster',summary:'cfgRosterSummary',genPts:'cfgGeneralPoints',genPole:'cfgGeneralPole',toggle:'cfgMulticlassToggle',panel:'cfgMulticlassConfig',suggest:null};
+  if(prefix==='edit')return {list:'editClassList',roster:'editClassRoster',summary:'editRosterSummary',genPts:'editGeneralPoints',genPole:'editGeneralPole',toggle:'editMulticlassToggle',panel:'editMulticlassConfig',suggest:'editSeasonSuggestBar'};
+  return {list:'newSeasonClassList',roster:'newSeasonClassRoster',summary:'newSeasonRosterSummary',genPts:'seasonGeneralPoints',genPole:'seasonGeneralPole',toggle:'seasonMulticlassToggle',panel:'seasonMulticlassConfig',suggest:'newSeasonSuggestBar'};
 }
 
 function buildDefaultLevelDrafts(){
-  const presets=MulticlassLib?MulticlassLib.DEFAULT_LEVEL_PRESETS:[
-    {id:'PRO',name:'PRO',acronym:'PRO',color:'#ef4444',order:0},
-    {id:'AM',name:'AM',acronym:'AM',color:'#3b82f6',order:1},
-    {id:'NOVATO',name:'NOVATO',acronym:'NOVATO',color:'#22c55e',order:2}
+  const presets=MulticlassLib?MulticlassLib.DEFAULT_MULTICLASS_CLASSES:[
+    {id:'GTS',name:'GTS',acronym:'GTS',color:'#f59e0b',order:0},
+    {id:'MASTER',name:'MASTER',acronym:'MASTER',color:'#a855f7',order:1},
+    {id:'PRO_AM',name:'PRO/AM',acronym:'PRO/AM',color:'#2563eb',order:2}
   ];
   const defaultPts=(db.points||[25,18,15,12,10,8,6,4,2,1]).join(',');
   return presets.map((p,idx)=>({
@@ -4238,9 +4239,16 @@ function buildDefaultLevelDrafts(){
 
 function syncDraftsFromSeason(prefix,season){
   if(!season||!isMulticlassSeason(season)){
-    if(!mcFormDrafts[prefix]||mcFormDrafts[prefix].length<2){
-      mcFormDrafts[prefix]=buildDefaultLevelDrafts();
+    mcFormDrafts[prefix]=buildDefaultLevelDrafts();
+    const roster={};
+    if(season&&Array.isArray(season.driverIds)&&season.driverClasses){
+      const validIds=new Set(mcFormDrafts[prefix].map(c=>c.id));
+      season.driverIds.forEach(did=>{
+        const cid=season.driverClasses[did];
+        if(cid&&validIds.has(cid))roster[did]=cid;
+      });
     }
+    mcRosterDrafts[prefix]=roster;
     return;
   }
   const classes=getSeasonClassObjects(season);
@@ -4256,12 +4264,22 @@ function syncDraftsFromSeason(prefix,season){
       pole:!!sc.pole
     };
   });
+  const roster={};
+  const enrolled=Array.isArray(season.driverIds)?season.driverIds:db.drivers.map(d=>d.id);
+  enrolled.forEach(did=>{
+    const cid=getDriverClassInSeason(did,season);
+    if(cid)roster[did]=cid;
+  });
+  mcRosterDrafts[prefix]=roster;
 }
 
 function readLevelDraftsFromDom(prefix){
   const ids=getMulticlassFormIds(prefix);
   const cards=[...document.querySelectorAll(`#${ids.list} .mcLevelRow`)];
-  if(!cards.length)return mcFormDrafts[prefix]||[];
+  if(!cards.length){
+    if(!mcFormDrafts[prefix]||mcFormDrafts[prefix].length<2)mcFormDrafts[prefix]=buildDefaultLevelDrafts();
+    return mcFormDrafts[prefix];
+  }
   const updated=cards.map((card,idx)=>{
     const prevId=card.dataset.levelId||'';
     const name=card.querySelector('.mcLvlName')?.value.trim()||prevId||`Clase ${idx+1}`;
@@ -4287,23 +4305,19 @@ function renderMulticlassLevelEditor(prefix){
   const ids=getMulticlassFormIds(prefix);
   const el=document.getElementById(ids.list);
   if(!el)return;
-  const list=mcFormDrafts[prefix]||[];
-  if(!list.length){
-    el.innerHTML='<div class="muted small">Añade al menos 2 clases de piloto (ej. PRO, AM, NOVATO) o pulsa <b>Cargar PRO / AM / NOVATO</b>.</div>';
-    return;
+  if(!mcFormDrafts[prefix]||!mcFormDrafts[prefix].length){
+    mcFormDrafts[prefix]=buildDefaultLevelDrafts();
   }
+  const list=mcFormDrafts[prefix];
   el.innerHTML=list.map((cls,idx)=>`<div class="mcLevelRow" data-level-id="${esc(cls.id)}" style="${CategoriesLib.buildCategoryStyleVars(cls)}">
     <div class="mcLevelOrderCol">
-      <button type="button" class="mcOrderBtn" title="Subir orden" onclick="moveMulticlassLevel('${prefix}',${idx},-1)" ${idx===0?'disabled':''}>↑</button>
       <span class="mcOrderNum">#${idx+1}</span>
-      <button type="button" class="mcOrderBtn" title="Bajar orden" onclick="moveMulticlassLevel('${prefix}',${idx},1)" ${idx===list.length-1?'disabled':''}>↓</button>
     </div>
     <div class="mcLevelFields">
       <div class="mcLevelTopInputs">
         <input type="color" class="mcLvlColor" value="${esc(cls.color||'#3b82f6')}" title="Color identificativo" onchange="updateMulticlassLevelField('${prefix}',${idx},'color',this.value)">
-        <input class="mcLvlName" value="${esc(cls.name)}" placeholder="Nombre (ej. PRO)" onchange="updateMulticlassLevelField('${prefix}',${idx},'name',this.value)">
+        <input class="mcLvlName" value="${esc(cls.name)}" placeholder="Nombre" onchange="updateMulticlassLevelField('${prefix}',${idx},'name',this.value)">
         <input class="mcLvlAcronym" value="${esc(cls.acronym)}" maxlength="16" placeholder="Siglas" onchange="updateMulticlassLevelField('${prefix}',${idx},'acronym',this.value)">
-        <button type="button" class="btn danger" style="padding:6px 9px;font-size:11px" title="Quitar clase" onclick="removeMulticlassLevel('${prefix}',${idx})">✕</button>
       </div>
       <div class="mcLevelScoreInputs">
         <input class="mcLvlPoints" value="${esc(cls.points)}" placeholder="25,18,15,12,10,8,6,4,2,1" title="Sistema de puntuación independiente para ${esc(cls.acronym)}" onchange="updateMulticlassLevelField('${prefix}',${idx},'points',this.value)">
@@ -4313,64 +4327,120 @@ function renderMulticlassLevelEditor(prefix){
   </div>`).join('');
 }
 
+function renderMulticlassRosterBoard(prefix){
+  const ids=getMulticlassFormIds(prefix);
+  const board=document.getElementById(ids.roster);
+  if(!board)return;
+  if(!mcFormDrafts[prefix]||mcFormDrafts[prefix].length<2){
+    mcFormDrafts[prefix]=buildDefaultLevelDrafts();
+  }
+  const classes=mcFormDrafts[prefix];
+  const rosterMap=mcRosterDrafts[prefix]||{};
+  const state=MulticlassLib
+    ? MulticlassLib.getClassRosters(classes,rosterMap,db.drivers)
+    : {classes,rosters:{},unassigned:db.drivers,assignedIds:[]};
+
+  const summaryEl=ids.summary?document.getElementById(ids.summary):null;
+  if(summaryEl){
+    const parts=state.classes.map(c=>`${c.acronym}: ${(state.rosters[c.id]||[]).length}`);
+    summaryEl.textContent=`${state.assignedIds.length} piloto${state.assignedIds.length===1?'':'s'} asignado${state.assignedIds.length===1?'':'s'} (${parts.join(' · ')})`;
+  }
+
+  const editSeasonObj=prefix==='edit'?db.seasons.find(x=>x.id===editingSeasonId):null;
+  const unassignedOpts=state.unassigned.length
+    ? '<option value="">-- Seleccionar piloto disponible --</option>'+state.unassigned.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}${d.team?' ('+esc(d.team)+')':''}</option>`).join('')
+    : '<option value="">(Todos los pilotos ya tienen clase)</option>';
+
+  board.innerHTML=state.classes.map(cls=>{
+    const members=state.rosters[cls.id]||[];
+    const otherClasses=state.classes.filter(o=>o.id!==cls.id);
+    return `<div class="mcRosterColumn" data-roster-class="${esc(cls.id)}" style="${CategoriesLib.buildCategoryStyleVars(cls)}">
+      <div class="mcRosterColumnHead">
+        <div style="display:flex;align-items:center;gap:7px">
+          <span class="mcTabDot"></span>
+          <b>${esc(cls.acronym)}</b>
+        </div>
+        <span class="mcRosterCount">${members.length}</span>
+      </div>
+      <div class="mcRosterAddRow">
+        <select id="mcClassAddSel_${prefix}_${esc(cls.id)}" class="mcRosterSelect" ${state.unassigned.length?'':'disabled'}>${unassignedOpts}</select>
+        <button type="button" class="btn green mcRosterAddBtn" onclick="addPilotToClassRoster('${prefix}','${esc(cls.id)}')" ${state.unassigned.length?'':'disabled'}>+ Agregar</button>
+      </div>
+      <div class="mcRosterPilotList">
+        ${members.length?members.map(d=>{
+          let teamSelHtml='';
+          if(prefix==='edit'&&editSeasonObj){
+            const curTeam=(editSeasonObj.driverTeams&&editSeasonObj.driverTeams[d.id]!==undefined)?editSeasonObj.driverTeams[d.id]:(d.teamId||null);
+            const teamOpts='<option value="">(Sin equipo)</option>'+(db.teams||[]).filter(t=>!isNoTeamName(t.name)).map(t=>`<option value="${t.id}" ${curTeam===t.id?'selected':''}>🏎️ ${esc(t.name)}</option>`).join('');
+            teamSelHtml=`<select class="mcRosterTeamSel" onchange="setSeasonDriverTeam('${editSeasonObj.id}','${d.id}',this.value)">${teamOpts}</select>`;
+          }
+          const moveBtns=otherClasses.map(oc=>`<button type="button" class="mcMoveBtn" style="${CategoriesLib.buildCategoryStyleVars(oc)}" title="Cambiar a ${esc(oc.acronym)}" onclick="movePilotInClassRoster('${prefix}','${esc(d.id)}','${esc(oc.id)}')">→ ${esc(oc.acronym)}</button>`).join('');
+          return `<div class="mcRosterPilotCard" data-driver-id="${esc(d.id)}">
+            <div class="mcRosterPilotTop">
+              ${avatar(d,'avatar')}
+              <div class="mcRosterPilotInfo">
+                <b>${esc(d.name)}</b>
+                <span class="muted small">${esc(d.team||'Sin equipo')}${d.number?' · #'+esc(d.number):''}</span>
+                ${teamSelHtml}
+              </div>
+              <button type="button" class="mcRosterRemoveBtn" title="Quitar de ${esc(cls.acronym)}" onclick="removePilotFromClassRoster('${prefix}','${esc(d.id)}')">✕</button>
+            </div>
+            <div class="mcRosterMoveRow">
+              <span class="subtle" style="font-size:10px">Mover a:</span>
+              ${moveBtns}
+            </div>
+          </div>`;
+        }).join(''):`<div class="mcRosterEmpty">Sin pilotos en ${esc(cls.acronym)}. Usa el selector superior para agregar.</div>`}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function addPilotToClassRoster(prefix,classId){
+  const sel=document.getElementById(`mcClassAddSel_${prefix}_${classId}`);
+  const driverId=sel?.value||'';
+  if(!driverId)return;
+  mcRosterDrafts[prefix]=MulticlassLib
+    ? MulticlassLib.assignDriverToClass(mcRosterDrafts[prefix],driverId,classId)
+    : {...(mcRosterDrafts[prefix]||{}),[driverId]:classId};
+  if(prefix==='edit'&&!editingSeasonParticipants.includes(driverId)){
+    editingSeasonParticipants.push(driverId);
+  }
+  renderMulticlassRosterBoard(prefix);
+}
+
+function movePilotInClassRoster(prefix,driverId,targetClassId){
+  if(!driverId||!targetClassId)return;
+  mcRosterDrafts[prefix]=MulticlassLib
+    ? MulticlassLib.assignDriverToClass(mcRosterDrafts[prefix],driverId,targetClassId)
+    : {...(mcRosterDrafts[prefix]||{}),[driverId]:targetClassId};
+  if(prefix==='edit'&&!editingSeasonParticipants.includes(driverId)){
+    editingSeasonParticipants.push(driverId);
+  }
+  renderMulticlassRosterBoard(prefix);
+}
+
+function removePilotFromClassRoster(prefix,driverId){
+  if(!driverId)return;
+  if(prefix==='edit'){
+    let d=driver(driverId);
+    let hasRaces=db.races.some(r=>r.seasonId===editingSeasonId&&(r.results||r.grid||[]).some(x=>(typeof x==='string'?x:x.driverId)===driverId));
+    if(hasRaces){
+      if(!confirm(`El piloto "${d?.name||''}" tiene carreras registradas en este campeonato. ¿Deseas quitarlo?`))return;
+    }
+    editingSeasonParticipants=editingSeasonParticipants.filter(id=>id!==driverId);
+  }
+  mcRosterDrafts[prefix]=MulticlassLib
+    ? MulticlassLib.removeDriverFromClasses(mcRosterDrafts[prefix],driverId)
+    : (()=>{const cp={...(mcRosterDrafts[prefix]||{})};delete cp[driverId];return cp;})();
+  renderMulticlassRosterBoard(prefix);
+}
+
 function loadDefaultLevelPresets(prefix){
   mcFormDrafts[prefix]=buildDefaultLevelDrafts();
   renderMulticlassLevelEditor(prefix);
-  if(prefix==='new'){renderNewSeasonDriversList();renderMulticlassSuggestBar('new');}
-  if(prefix==='edit'){syncCurrentEditSeasonInputs();renderEditSeasonModal();}
-}
-
-function addMulticlassLevel(prefix){
-  readLevelDraftsFromDom(prefix);
-  const nameEl=document.getElementById(`mcNewName_${prefix}`);
-  const acroEl=document.getElementById(`mcNewAcronym_${prefix}`);
-  const colorEl=document.getElementById(`mcNewColor_${prefix}`);
-  const name=nameEl?.value.trim()||'';
-  if(!name)return alert('Escribe el nombre de la clase de piloto (ej. PRO, AM, NOVATO).');
-  const acronym=(acroEl?.value.trim()||name).toUpperCase().slice(0,16);
-  const color=colorEl?.value||'#3b82f6';
-  let baseId=MulticlassLib?MulticlassLib.normalizeClassId(acronym||name):acronym;
-  const existingIds=new Set((mcFormDrafts[prefix]||[]).map(c=>c.id.toUpperCase()));
-  let id=baseId,suffix=2;
-  while(existingIds.has(id.toUpperCase())){id=`${baseId}_${suffix++}`;}
-  const list=mcFormDrafts[prefix]||[];
-  list.push({
-    id,
-    name,
-    acronym,
-    color,
-    order:list.length,
-    points:(db.points||[25,18,15,12,10,8,6,4,2,1]).join(','),
-    pole:!!db.pole
-  });
-  mcFormDrafts[prefix]=list;
-  if(nameEl)nameEl.value='';
-  if(acroEl)acroEl.value='';
-  renderMulticlassLevelEditor(prefix);
-  if(prefix==='new'){renderNewSeasonDriversList();renderMulticlassSuggestBar('new');}
-  if(prefix==='edit'){syncCurrentEditSeasonInputs();renderEditSeasonModal();}
-}
-
-function moveMulticlassLevel(prefix,idx,dir){
-  readLevelDraftsFromDom(prefix);
-  const list=mcFormDrafts[prefix]||[];
-  const target=idx+dir;
-  if(target<0||target>=list.length)return;
-  const [item]=list.splice(idx,1);
-  list.splice(target,0,item);
-  list.forEach((c,i)=>c.order=i);
-  renderMulticlassLevelEditor(prefix);
-  if(prefix==='new'){renderNewSeasonDriversList();renderMulticlassSuggestBar('new');}
-  if(prefix==='edit'){syncCurrentEditSeasonInputs();renderEditSeasonModal();}
-}
-
-function removeMulticlassLevel(prefix,idx){
-  readLevelDraftsFromDom(prefix);
-  const list=mcFormDrafts[prefix]||[];
-  list.splice(idx,1);
-  list.forEach((c,i)=>c.order=i);
-  renderMulticlassLevelEditor(prefix);
-  if(prefix==='new'){renderNewSeasonDriversList();renderMulticlassSuggestBar('new');}
+  renderMulticlassRosterBoard(prefix);
+  if(prefix==='new')renderMulticlassSuggestBar('new');
   if(prefix==='edit'){syncCurrentEditSeasonInputs();renderEditSeasonModal();}
 }
 
@@ -4381,8 +4451,7 @@ function updateMulticlassLevelField(prefix,idx,field,value){
   else if(field==='pole')list[idx].pole=Boolean(value);
   else list[idx][field]=String(value||'').trim();
   renderMulticlassLevelEditor(prefix);
-  if(prefix==='new'){renderNewSeasonDriversList();renderMulticlassSuggestBar('new');}
-  if(prefix==='edit'){syncCurrentEditSeasonInputs();renderEditSeasonModal();}
+  renderMulticlassRosterBoard(prefix);
 }
 
 function renderMulticlassSuggestBar(prefix){
@@ -4402,7 +4471,7 @@ function renderMulticlassSuggestBar(prefix){
   bar.querySelectorAll('.mcThresholdInput').forEach(inp=>{prevThresholds[inp.dataset.levelId]=inp.value;});
   bar.classList.remove('hidden');
   bar.innerHTML=`<div class="mcSuggestRow">
-    <span class="small" style="font-weight:800">💡 Sugerencia opcional de clases:</span>
+    <span class="small" style="font-weight:800">💡 Distribución rápida opcional:</span>
     <select id="mcSuggestMetric_${prefix}" class="mcSuggestSelect">
       <option value="rating" ${prevCriterion==='rating'?'selected':''}>Rating general</option>
       <option value="categoryRating" ${prevCriterion==='categoryRating'?'selected':''}>Rating de categoría</option>
@@ -4410,13 +4479,13 @@ function renderMulticlassSuggestBar(prefix){
       <option value="wins" ${prevCriterion==='wins'?'selected':''}>Victorias históricas</option>
     </select>
     <select id="mcSuggestMode_${prefix}" class="mcSuggestSelect" onchange="toggleSuggestThresholds('${prefix}')">
-      <option value="proportional" ${prevMode==='proportional'?'selected':''}>Grupos proporcionales (sin umbrales fijos)</option>
+      <option value="proportional" ${prevMode==='proportional'?'selected':''}>Grupos proporcionales</option>
       <option value="thresholds" ${prevMode==='thresholds'?'selected':''}>Umbrales configurables</option>
     </select>
-    <button type="button" class="btn secondary" style="padding:5px 10px;font-size:11px" onclick="applyMulticlassSuggestions('${prefix}')">Aplicar sugerencias</button>
+    <button type="button" class="btn secondary" style="padding:5px 10px;font-size:11px" onclick="applyMulticlassSuggestions('${prefix}')">Sugerir todos los pilotos</button>
   </div>
   <div id="mcSuggestThresholds_${prefix}" class="mcSuggestThresholds ${prevMode==='thresholds'?'':'hidden'}">
-    <span class="muted small">Mínimo por clase (configurable, deja vacío para el resto):</span>
+    <span class="muted small">Mínimo por clase (configurable):</span>
     ${classes.map((cls,i)=>`<label class="mcThresholdItem" style="${CategoriesLib.buildCategoryStyleVars(cls)}"><span>${esc(cls.acronym)} ≥</span><input type="number" class="mcThresholdInput" data-level-id="${esc(cls.id)}" value="${esc(prevThresholds[cls.id]||'')}" placeholder="${i===classes.length-1?'Resto':'Ej. 70'}"></label>`).join('')}
   </div>`;
 }
@@ -4435,41 +4504,24 @@ function applyMulticlassSuggestions(prefix){
   document.querySelectorAll(`#mcSuggestThresholds_${prefix} .mcThresholdInput`).forEach(inp=>{
     if(inp.value.trim()!=='')thresholds[inp.dataset.levelId]=Number(inp.value);
   });
-  let driverIds=[];
   let vehCat='GT';
-  if(prefix==='new'){
-    driverIds=[...document.querySelectorAll('.newSeasonDriverCb:checked')].map(cb=>cb.value);
-    vehCat=document.querySelector('input[name="seasonCategoryRadio"]:checked')?.value||'GT';
-  }else if(prefix==='edit'){
-    driverIds=[...editingSeasonParticipants];
-    vehCat=document.getElementById('mSC')?.value||db.seasons.find(x=>x.id===editingSeasonId)?.category||'GT';
-  }
-  const driversWithMetrics=driverIds.map(did=>{
-    const d=driver(did);
-    if(!d)return null;
+  if(prefix==='new')vehCat=document.querySelector('input[name="seasonCategoryRadio"]:checked')?.value||'GT';
+  else if(prefix==='edit')vehCat=document.getElementById('mSC')?.value||db.seasons.find(x=>x.id===editingSeasonId)?.category||'GT';
+  const targetDrivers=db.drivers.map(d=>{
     const tot=totalsFor(d);
     let score=0;
     if(metric==='rating')score=ratingFor(d,'general');
     else if(metric==='categoryRating')score=ratingFor(d,vehCat);
     else if(metric==='starts')score=tot.starts||0;
     else if(metric==='wins')score=tot.wins||0;
-    return {driverId:did,name:d.name,score,tieBreaker:tot.points||0};
-  }).filter(Boolean);
-  const suggested=MulticlassLib.suggestDriverClasses(driversWithMetrics,classes,{mode,thresholds});
-  if(prefix==='new'){
-    Object.entries(suggested).forEach(([did,cid])=>{
-      const sel=document.querySelector(`.newSeasonDriverClassSel[data-driver-id="${did}"]`);
-      if(sel)sel.value=cid;
-    });
-  }else if(prefix==='edit'){
-    const s=db.seasons.find(x=>x.id===editingSeasonId);
-    if(s){
-      if(!s.driverClasses||typeof s.driverClasses!=='object')s.driverClasses={};
-      Object.entries(suggested).forEach(([did,cid])=>{s.driverClasses[did]=cid;});
-      syncCurrentEditSeasonInputs();
-      renderEditSeasonModal();
-    }
+    return {driverId:d.id,name:d.name,score,tieBreaker:tot.points||0};
+  });
+  const suggested=MulticlassLib.suggestDriverClasses(targetDrivers,classes,{mode,thresholds});
+  mcRosterDrafts[prefix]={...suggested};
+  if(prefix==='edit'){
+    editingSeasonParticipants=Object.keys(suggested);
   }
+  renderMulticlassRosterBoard(prefix);
 }
 
 function collectMulticlassConfigFromForm(prefix){
@@ -4477,9 +4529,7 @@ function collectMulticlassConfigFromForm(prefix){
   const isMulti=!!document.getElementById(ids.toggle)?.checked;
   if(!isMulti)return {multiclass:false};
   const drafts=readLevelDraftsFromDom(prefix);
-  if(drafts.length<2){
-    return {error:'En un campeonato multiclase debes configurar al menos 2 clases de piloto (ej. PRO, AM, NOVATO).'};
-  }
+  const effectiveDrafts=drafts.length>=2?drafts:buildDefaultLevelDrafts();
   const genPtsRaw=document.getElementById(ids.genPts)?.value;
   const genPole=!!document.getElementById(ids.genPole)?.checked;
   const generalScoring={
@@ -4489,7 +4539,7 @@ function collectMulticlassConfigFromForm(prefix){
   };
   const classes=[];
   const classScoring={};
-  drafts.forEach((cls,idx)=>{
+  effectiveDrafts.forEach((cls,idx)=>{
     classes.push({
       id:cls.id,
       name:cls.name,
@@ -4503,53 +4553,58 @@ function collectMulticlassConfigFromForm(prefix){
       fast:!!db.fast
     };
   });
-  return {multiclass:true,classes,generalScoring,classScoring};
+  const validClassIds=new Set(classes.map(c=>c.id));
+  const rawRoster=mcRosterDrafts[prefix]||{};
+  const driverClasses={};
+  Object.entries(rawRoster).forEach(([did,cid])=>{
+    if(driver(did)&&validClassIds.has(cid)){
+      driverClasses[did]=cid;
+    }
+  });
+  const driverIds=Object.keys(driverClasses);
+  return {multiclass:true,classes,generalScoring,classScoring,driverClasses,driverIds};
 }
 
 function initNewSeasonMulticlassForm(){
   const toggle=document.getElementById('seasonMulticlassToggle');
   const genPts=document.getElementById('seasonGeneralPoints');
   const genPole=document.getElementById('seasonGeneralPole');
-  const listEl=document.getElementById('newSeasonClassList');
-  if(!toggle||!listEl)return;
+  const rosterEl=document.getElementById('newSeasonClassRoster');
+  if(!toggle||!rosterEl)return;
   if(genPts&&!genPts.value)genPts.value=(db.points||[]).join(',');
   if(genPole&&!genPole.dataset.initialized){genPole.checked=!!db.pole;genPole.dataset.initialized='1';}
-  if(!mcFormDrafts.new||!mcFormDrafts.new.length){
+  if(!mcFormDrafts.new||mcFormDrafts.new.length<2){
     mcFormDrafts.new=buildDefaultLevelDrafts();
   }
   renderMulticlassLevelEditor('new');
+  renderMulticlassRosterBoard('new');
   toggleNewSeasonMulticlass(false);
 }
 
 function toggleNewSeasonMulticlass(rerenderDrivers=true){
   const isMulti=!!document.getElementById('seasonMulticlassToggle')?.checked;
   document.getElementById('seasonMulticlassConfig')?.classList.toggle('hidden',!isMulti);
-  if(isMulti&&(!mcFormDrafts.new||mcFormDrafts.new.length<2)){
-    mcFormDrafts.new=buildDefaultLevelDrafts();
+  document.getElementById('newSeasonStandardDriversWrap')?.classList.toggle('hidden',isMulti);
+  if(isMulti){
+    if(!mcFormDrafts.new||mcFormDrafts.new.length<2){
+      mcFormDrafts.new=buildDefaultLevelDrafts();
+    }
     renderMulticlassLevelEditor('new');
+    renderMulticlassRosterBoard('new');
+    renderMulticlassSuggestBar('new');
+  }else{
+    renderMulticlassSuggestBar('new');
+    if(rerenderDrivers)renderNewSeasonDriversList();
   }
-  renderMulticlassSuggestBar('new');
-  if(rerenderDrivers)renderNewSeasonDriversList();
 }
 
 function renderNewSeasonDriversList(){
   const newDList=document.getElementById('newSeasonDriversList');
   if(!newDList)return;
-  const isMulti=!!document.getElementById('seasonMulticlassToggle')?.checked;
-  const levelClasses=isMulti?(mcFormDrafts.new||[]):[];
-  const levelIds=levelClasses.map(c=>c.id);
   const prevChecked=new Map([...newDList.querySelectorAll('.newSeasonDriverCb')].map(cb=>[cb.value,cb.checked]));
-  const prevClasses=new Map([...newDList.querySelectorAll('.newSeasonDriverClassSel')].map(sel=>[sel.dataset.driverId,sel.value]));
   newDList.innerHTML=db.drivers.length?db.drivers.map(d=>{
     const checked=prevChecked.size?(prevChecked.get(d.id)!==false):true;
-    let classSelectHtml='';
-    if(isMulti&&levelClasses.length){
-      const curClass=(prevClasses.get(d.id)&&levelIds.includes(prevClasses.get(d.id)))
-        ? prevClasses.get(d.id)
-        : levelClasses[0].id;
-      classSelectHtml=`<select class="newSeasonDriverClassSel" data-driver-id="${esc(d.id)}" onclick="event.stopPropagation()">${levelClasses.map(co=>`<option value="${esc(co.id)}" ${co.id===curClass?'selected':''}>Clase: ${esc(co.acronym)}</option>`).join('')}</select>`;
-    }
-    return `<label class="addPilotItem" style="font-size:12px"><input type="checkbox" class="newSeasonDriverCb" value="${d.id}" ${checked?'checked':''}>${avatar(d,'avatar')}<div style="overflow:hidden;text-overflow:ellipsis;flex:1"><b>${esc(d.name)}</b><div class="muted" style="font-size:10px">${esc(d.team||'')}</div>${classSelectHtml}</div></label>`;
+    return `<label class="addPilotItem" style="font-size:12px"><input type="checkbox" class="newSeasonDriverCb" value="${d.id}" ${checked?'checked':''}>${avatar(d,'avatar')}<div style="overflow:hidden;text-overflow:ellipsis;flex:1"><b>${esc(d.name)}</b><div class="muted" style="font-size:10px">${esc(d.team||'')}</div></div></label>`;
   }).join(''):'<span class="muted small">No hay pilotos registrados todavía.</span>';
 }
 
@@ -4567,14 +4622,18 @@ function syncCfgMulticlassForm(a){
   if(genPole)genPole.checked=!!genCfg.pole;
   syncDraftsFromSeason('cfg',a);
   renderMulticlassLevelEditor('cfg');
+  renderMulticlassRosterBoard('cfg');
 }
 
 function toggleCfgMulticlass(){
   const isMulti=!!document.getElementById('cfgMulticlassToggle')?.checked;
   document.getElementById('cfgMulticlassConfig')?.classList.toggle('hidden',!isMulti);
-  if(isMulti&&(!mcFormDrafts.cfg||mcFormDrafts.cfg.length<2)){
-    mcFormDrafts.cfg=buildDefaultLevelDrafts();
+  if(isMulti){
+    if(!mcFormDrafts.cfg||mcFormDrafts.cfg.length<2){
+      mcFormDrafts.cfg=buildDefaultLevelDrafts();
+    }
     renderMulticlassLevelEditor('cfg');
+    renderMulticlassRosterBoard('cfg');
   }
 }
 
@@ -4597,22 +4656,18 @@ async function addSeason(){
     : vehCat;
   let champType=document.getElementById('seasonChampType')?.value||'both';
   let id='s'+Date.now();
-  let selectedDrivers=[...document.querySelectorAll('.newSeasonDriverCb:checked')].map(cb=>cb.value);
+  let selectedDrivers=mcCfg.multiclass
+    ? mcCfg.driverIds
+    : [...document.querySelectorAll('.newSeasonDriverCb:checked')].map(cb=>cb.value);
   let desc=seasonDesc.value.trim();
   let rules=document.getElementById('seasonRulesV04')?.value.trim()||desc;
   let image=await fileToDataURL(document.getElementById('seasonImageV04')?.files?.[0]);
   let year=seasonYear.value.trim();
   let driverTeams={};
-  let driverClasses={};
-  const classIds=mcCfg.multiclass?mcCfg.classes.map(c=>c.id):[];
+  let driverClasses=mcCfg.multiclass?{...mcCfg.driverClasses}:{};
   selectedDrivers.forEach(did=>{
     let d=driver(did);
     driverTeams[did]=(d?.teamId && db.teams.some(t=>t.id===d.teamId))?d.teamId:null;
-    if(mcCfg.multiclass&&classIds.length){
-      const selEl=document.querySelector(`.newSeasonDriverClassSel[data-driver-id="${did}"]`);
-      const chosen=selEl?.value&&classIds.includes(selEl.value)?selEl.value:classIds[0];
-      driverClasses[did]=chosen;
-    }
   });
   let previousActiveSeason=db.activeSeason;
   let previousCategories=new Map(selectedDrivers.map(did=>[did,[...(driver(did)?.categories||[])]]));
@@ -4652,6 +4707,7 @@ async function addSeason(){
     return;
   }
   seasonName.value=seasonYear.value=seasonRounds.value=seasonDesc.value='';
+  mcRosterDrafts.new={};
   if(document.getElementById('seasonMulticlassToggle')){
     document.getElementById('seasonMulticlassToggle').checked=false;
     toggleNewSeasonMulticlass(true);
@@ -5174,29 +5230,26 @@ function renderEditSeasonModal(){
       <div class="multiclassToggleBox" style="margin-top:10px">
         <label class="multiclassToggleLabel">
           <input type="checkbox" id="editMulticlassToggle" ${isMulti?'checked':''} onchange="toggleEditSeasonMulticlass()">
-          <span><b>🏁 Formato Multiclase (Clasificación por nivel de piloto + General)</b><small>Pilotos de distintos niveles (ej. PRO, AM, NOVATO) compiten juntos dentro de la misma categoría de vehículos.</small></span>
+          <span><b>🏁 Formato Multiclase (GTS · MASTER · PRO/AM + General)</b><small>Distribuye los pilotos manualmente en las clases GTS, MASTER y PRO/AM dentro de esta misma categoría de vehículos. Se generan 4 tablas independientes automáticamente.</small></span>
         </label>
       </div>
       <div id="editMulticlassConfig" class="multiclassConfigPanel ${isMulti?'':'hidden'}">
         <div class="multiclassConfigHead">
-          <div><b>Clases de piloto (mínimo 2 · nombre, siglas, color y orden)</b></div>
-          <button type="button" class="btn secondary" style="padding:5px 10px;font-size:11px" onclick="loadDefaultLevelPresets('edit')">⚡ Cargar PRO / AM / NOVATO</button>
+          <div><b>Clases activas: GTS · MASTER · PRO/AM</b></div>
+          <button type="button" class="btn secondary" style="padding:5px 10px;font-size:11px" onclick="loadDefaultLevelPresets('edit')">⚡ Restaurar GTS / MASTER / PRO/AM</button>
         </div>
-        <div class="mcAddClassRow">
-          <input id="mcNewName_edit" placeholder="Nombre de clase (ej. PRO)">
-          <input id="mcNewAcronym_edit" placeholder="Siglas (ej. PRO)" maxlength="16">
-          <input id="mcNewColor_edit" type="color" value="#a855f7" title="Color identificativo">
-          <button type="button" class="btn green" style="padding:8px 12px;font-size:12px" onclick="addMulticlassLevel('edit')">+ Añadir clase</button>
-        </div>
-        <div class="multiclassScoringSection">
-          <div class="multiclassScoringHead"><b>📊 Sistema de puntuación general (posición absoluta)</b></div>
-          <div class="formrow" style="align-items:center">
-            <input id="editGeneralPoints" value="${esc(genPtsStr)}" placeholder="25,18,15,12,10,8,6,4,2,1">
-            <label class="multiclassPoleCheck"><input type="checkbox" id="editGeneralPole" ${genPoleVal?'checked':''}> +1 por pole general</label>
+        <details class="mcScoringDetails">
+          <summary>⚙️ Personalizar nombres, colores y puntuación independiente (opcional)</summary>
+          <div class="multiclassScoringSection">
+            <div class="multiclassScoringHead"><b>📊 Sistema de puntuación general (posición absoluta)</b></div>
+            <div class="formrow" style="align-items:center">
+              <input id="editGeneralPoints" value="${esc(genPtsStr)}" placeholder="25,18,15,12,10,8,6,4,2,1">
+              <label class="multiclassPoleCheck"><input type="checkbox" id="editGeneralPole" ${genPoleVal?'checked':''}> +1 por pole general</label>
+            </div>
+            <div class="multiclassScoringHead" style="margin-top:12px"><b>🎯 Colores, siglas y puntuación por clase</b></div>
+            <div id="editClassList" class="mcLevelsList"></div>
           </div>
-          <div class="multiclassScoringHead" style="margin-top:12px"><b>🎯 Clases configuradas, orden de presentación y puntuación independiente</b></div>
-          <div id="editClassList" class="mcLevelsList"></div>
-        </div>
+        </details>
       </div>
 
       <div style="margin-top:10px">
@@ -5210,86 +5263,81 @@ function renderEditSeasonModal(){
 
     <!-- Sección 2: Pilotos participantes -->
     <div class="editSectionBox" style="margin-top:14px">
-      <div class="editSectionTitle">
-        <div>
-          <h3>🏎️ Pilotos participantes (${enrolledDrivers.length})</h3>
-          <p class="muted small" style="margin:3px 0 0">Solo estos pilotos aparecen en la tabla de clasificación.${isMulti?' Reclasificar un piloto aplica a futuras carreras conservando sus resultados históricos salvo corrección explícita.':''}</p>
+      ${isMulti?`
+        <div class="editSectionTitle">
+          <div>
+            <h3>🏎️ Distribución de pilotos por clase (GTS · MASTER · PRO/AM)</h3>
+            <p class="muted small" style="margin:3px 0 0">Agrega, elimina o cambia pilotos entre GTS, MASTER y PRO/AM. Cada piloto solo puede pertenecer a una clase a la vez.</p>
+          </div>
+          <span id="editRosterSummary" class="muted small"></span>
         </div>
-        <button type="button" class="btn ${addPilotDrawerOpen?'secondary':'green'}" style="padding:8px 14px;font-size:13px" onclick="toggleAddPilotDrawer()">
-          ${addPilotDrawerOpen?'✕ Cerrar selector':'+ Añadir piloto'}
-        </button>
-      </div>
+        <div id="editSeasonSuggestBar" class="mcSuggestBar hidden"></div>
+        <div id="editClassRoster" class="mcRosterBoard"></div>
+      `:`
+        <div class="editSectionTitle">
+          <div>
+            <h3>🏎️ Pilotos participantes (${enrolledDrivers.length})</h3>
+            <p class="muted small" style="margin:3px 0 0">Solo estos pilotos aparecen en la tabla de clasificación.</p>
+          </div>
+          <button type="button" class="btn ${addPilotDrawerOpen?'secondary':'green'}" style="padding:8px 14px;font-size:13px" onclick="toggleAddPilotDrawer()">
+            ${addPilotDrawerOpen?'✕ Cerrar selector':'+ Añadir piloto'}
+          </button>
+        </div>
 
-      <div id="editSeasonSuggestBar" class="mcSuggestBar hidden"></div>
-
-      <!-- Panel para Añadir Piloto -->
-      ${addPilotDrawerOpen?`
-        <div class="addPilotDrawer">
-          <div class="addPilotHeader">
-            <div>
-              <b style="font-size:14px">Seleccionar pilotos registrados para incorporar</b>
-              <div class="muted small">Mostrando pilotos registrados que todavía no forman parte de este campeonato</div>
+        <!-- Panel para Añadir Piloto -->
+        ${addPilotDrawerOpen?`
+          <div class="addPilotDrawer">
+            <div class="addPilotHeader">
+              <div>
+                <b style="font-size:14px">Seleccionar pilotos registrados para incorporar</b>
+                <div class="muted small">Mostrando pilotos registrados que todavía no forman parte de este campeonato</div>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center">
+                ${availableDrivers.length>1?`
+                  <button type="button" class="btn secondary" style="padding:5px 9px;font-size:11px" onclick="addAllAvailablePilots()">Añadir todos (${availableDrivers.length})</button>
+                `:''}
+              </div>
             </div>
-            <div style="display:flex;gap:6px;align-items:center">
-              ${availableDrivers.length>1?`
-                <button type="button" class="btn secondary" style="padding:5px 9px;font-size:11px" onclick="addAllAvailablePilots()">Añadir todos (${availableDrivers.length})</button>
-              `:''}
+            <div style="margin-bottom:10px">
+              <input id="addPilotSearchInput" class="addPilotSearch" placeholder="Buscar piloto por nombre o equipo..." oninput="filterAvailablePilots(this.value)">
+            </div>
+            <div id="addPilotListContainer" class="addPilotList">
+              ${availableDrivers.length?availableDrivers.map(d=>`
+                <div class="addPilotItem" onclick="addSinglePilotToSeason('${d.id}')" title="Haz clic para añadir a ${esc(d.name)}">
+                  ${avatar(d,'avatar')}
+                  <div style="flex:1;overflow:hidden;text-overflow:ellipsis">
+                    <b>${esc(d.name)}</b>
+                    <div class="muted small">${d.team?esc(d.team)+' · ':''}${d.number?'#'+esc(d.number):''}</div>
+                  </div>
+                  <button type="button" class="btn green" style="padding:4px 9px;font-size:11px;border-radius:6px">+ Añadir</button>
+                </div>
+              `).join(''):'<div class="empty" style="grid-column:1/-1;padding:15px">Todos los pilotos registrados ya forman parte de este campeonato.</div>'}
             </div>
           </div>
-          <div style="margin-bottom:10px">
-            <input id="addPilotSearchInput" class="addPilotSearch" placeholder="Buscar piloto por nombre o equipo..." oninput="filterAvailablePilots(this.value)">
-          </div>
-          <div id="addPilotListContainer" class="addPilotList">
-            ${availableDrivers.length?availableDrivers.map(d=>`
-              <div class="addPilotItem" onclick="addSinglePilotToSeason('${d.id}')" title="Haz clic para añadir a ${esc(d.name)}">
+        `:''}
+
+        <!-- Grid de participantes actuales -->
+        <div class="participantGrid">
+          ${enrolledDrivers.length?enrolledDrivers.map(d=>{
+            let currentTeamId = (s.driverTeams && s.driverTeams[d.id] !== undefined) ? s.driverTeams[d.id] : (d.teamId || null);
+            let teamOpts = '<option value="">(Sin equipo en este torneo)</option>' + (db.teams||[]).filter(t=>!isNoTeamName(t.name)).map(t=>`<option value="${t.id}" ${currentTeamId===t.id?'selected':''}>🏎️ ${esc(t.name)}</option>`).join('');
+            return `<div class="participantCard">
+              <div class="participantInfo" style="width:100%">
                 ${avatar(d,'avatar')}
-                <div style="flex:1;overflow:hidden;text-overflow:ellipsis">
-                  <b>${esc(d.name)}</b>
-                  <div class="muted small">${d.team?esc(d.team)+' · ':''}${d.number?'#'+esc(d.number):''}</div>
+                <div style="overflow:hidden;flex:1">
+                  <div class="participantName">${esc(d.name)} ${d.number?'<span class="muted small">#'+esc(d.number)+'</span>':''}</div>
+                  <div style="margin-top:4px">
+                    <select class="participantTeamSelect" onchange="setSeasonDriverTeam('${s.id}','${d.id}',this.value)" style="background:#090d13;color:#ffd778;border:1px solid #344052;font-size:11px;padding:3px 6px;border-radius:6px;width:100%;max-width:190px">
+                      ${teamOpts}
+                    </select>
+                  </div>
                 </div>
-                <button type="button" class="btn green" style="padding:4px 9px;font-size:11px;border-radius:6px">+ Añadir</button>
               </div>
-            `).join(''):'<div class="empty" style="grid-column:1/-1;padding:15px">Todos los pilotos registrados ya forman parte de este campeonato.</div>'}
-          </div>
-        </div>
-      `:''}
-
-      <!-- Grid de participantes actuales -->
-      <div class="participantGrid">
-        ${enrolledDrivers.length?enrolledDrivers.map(d=>{
-          let currentTeamId = (s.driverTeams && s.driverTeams[d.id] !== undefined) ? s.driverTeams[d.id] : (d.teamId || null);
-          let teamOpts = '<option value="">(Sin equipo en este torneo)</option>' + (db.teams||[]).filter(t=>!isNoTeamName(t.name)).map(t=>`<option value="${t.id}" ${currentTeamId===t.id?'selected':''}>🏎️ ${esc(t.name)}</option>`).join('');
-          let classSelectHtml = '';
-          if(isMulti && levelClasses.length){
-            const curClass = (s.driverClasses && s.driverClasses[d.id] && levelIds.includes(s.driverClasses[d.id]))
-              ? s.driverClasses[d.id]
-              : levelClasses[0].id;
-            const co = levelClasses.find(c=>c.id===curClass) || levelClasses[0];
-            const hasHistoricalMismatch = seasonRaces.some(r=>(r.results||r.grid||[]).some(x=>x&&typeof x==='object'&&x.driverId===d.id&&x.classId&&x.classId!==curClass));
-            classSelectHtml = `<div style="margin-top:4px;display:flex;flex-direction:column;gap:4px">
-              <select class="participantClassSelect" data-driver-id="${esc(d.id)}" onchange="setSeasonDriverClass('${s.id}','${d.id}',this.value)" style="background:#090d13;color:${esc(co.color)};border:1px solid ${esc(co.color)}66;font-size:11px;font-weight:800;padding:3px 6px;border-radius:6px;width:100%;max-width:190px">
-                ${levelClasses.map(cObj=>`<option value="${esc(cObj.id)}" ${cObj.id===curClass?'selected':''}>Nivel: ${esc(cObj.acronym)} (${esc(cObj.name)})</option>`).join('')}
-              </select>
-              ${hasHistoricalMismatch?`<button type="button" class="mcFixHistoryBtn" onclick="applyDriverClassToHistory('${s.id}','${d.id}')" title="Hay resultados anteriores con otra clase. Pulsa solo si deseas corregir el historial.">↺ Corregir historial a ${esc(co.acronym)}</button>`:''}
+              <button type="button" class="removeParticipantBtn" title="Quitar del campeonato" onclick="removePilotFromSeason('${d.id}')">✕</button>
             </div>`;
-          }
-          return `<div class="participantCard">
-            <div class="participantInfo" style="width:100%">
-              ${avatar(d,'avatar')}
-              <div style="overflow:hidden;flex:1">
-                <div class="participantName">${esc(d.name)} ${d.number?'<span class="muted small">#'+esc(d.number)+'</span>':''}</div>
-                <div style="margin-top:4px">
-                  <select class="participantTeamSelect" onchange="setSeasonDriverTeam('${s.id}','${d.id}',this.value)" style="background:#090d13;color:#ffd778;border:1px solid #344052;font-size:11px;padding:3px 6px;border-radius:6px;width:100%;max-width:190px">
-                    ${teamOpts}
-                  </select>
-                </div>
-                ${classSelectHtml}
-              </div>
-            </div>
-            <button type="button" class="removeParticipantBtn" title="Quitar del campeonato" onclick="removePilotFromSeason('${d.id}')">✕</button>
-          </div>`;
-        }).join(''):'<div class="empty" style="grid-column:1/-1;padding:18px">No hay pilotos inscritos en este campeonato todavía. Pulsa <b>+ Añadir piloto</b> para incorporar competidores.</div>'}
-      </div>
+          }).join(''):'<div class="empty" style="grid-column:1/-1;padding:18px">No hay pilotos inscritos en este campeonato todavía. Pulsa <b>+ Añadir piloto</b> para incorporar competidores.</div>'}
+        </div>
+      `}
     </div>
 
     <!-- Botones de guardar / cancelar -->
@@ -5303,6 +5351,7 @@ function renderEditSeasonModal(){
   `);
   if(isMulti){
     renderMulticlassLevelEditor('edit');
+    renderMulticlassRosterBoard('edit');
     renderMulticlassSuggestBar('edit');
   }
 }
@@ -5429,25 +5478,34 @@ async function updateSeason(id){
     s.classes=mcCfg.classes;
     s.generalScoring=mcCfg.generalScoring;
     s.classScoring=mcCfg.classScoring;
-    if(!s.driverClasses||typeof s.driverClasses!=='object')s.driverClasses={};
-    const validClassIds=mcCfg.classes.map(c=>c.id);
-    document.querySelectorAll('.participantClassSelect').forEach(sel=>{
-      const did=sel.dataset.driverId;
-      if(did&&validClassIds.includes(sel.value)){
-        s.driverClasses[did]=sel.value;
+    s.driverClasses={...mcCfg.driverClasses};
+    s.driverIds=[...mcCfg.driverIds];
+    if(!s.driverTeams||typeof s.driverTeams!=='object')s.driverTeams={};
+    s.driverIds.forEach(did=>{
+      if(s.driverTeams[did]===undefined){
+        let d=driver(did);
+        s.driverTeams[did]=(d?.teamId&&db.teams.some(t=>t.id===d.teamId))?d.teamId:null;
       }
+    });
+    // Mantener consistencia de clase en carreras del campeonato cuando se redistribuyen pilotos
+    db.races.filter(r=>r.seasonId===s.id).forEach(r=>{
+      (r.results||r.grid||[]).forEach(x=>{
+        if(x&&typeof x==='object'&&x.driverId&&s.driverClasses[x.driverId]){
+          x.classId=s.driverClasses[x.driverId];
+        }
+      });
     });
   }else{
     s.multiclass=false;
     s.classes=[];
     s.generalScoring=null;
     s.classScoring={};
+    s.driverIds=[...editingSeasonParticipants];
   }
   syncSeasonCategoryToResults(s.id);
   s.desc=sd;
   s.rules=document.getElementById('mSRules')?.value.trim()||s.rules||sd;
   let seasonImageFile=document.getElementById('mSImage')?.files?.[0];if(seasonImageFile)s.image=await fileToDataURL(seasonImageFile);
-  s.driverIds=[...editingSeasonParticipants];
   s.driverIds.forEach(did=>{
     let d=driver(did);
     if(d)d.categories=[...new Set([...(d.categories||[]),s.category])];
@@ -5494,6 +5552,23 @@ function saveChamp(){
     a.classes=mcCfg.classes;
     a.generalScoring=mcCfg.generalScoring;
     a.classScoring=mcCfg.classScoring;
+    a.driverClasses={...mcCfg.driverClasses};
+    a.driverIds=[...mcCfg.driverIds];
+    if(!a.driverTeams||typeof a.driverTeams!=='object')a.driverTeams={};
+    a.driverIds.forEach(did=>{
+      let d=driver(did);
+      if(a.driverTeams[did]===undefined){
+        a.driverTeams[did]=(d?.teamId&&db.teams.some(t=>t.id===d.teamId))?d.teamId:null;
+      }
+      if(d)d.categories=[...new Set([...(d.categories||[]),a.category])];
+    });
+    db.races.filter(r=>r.seasonId===a.id).forEach(r=>{
+      (r.results||r.grid||[]).forEach(x=>{
+        if(x&&typeof x==='object'&&x.driverId&&a.driverClasses[x.driverId]){
+          x.classId=a.driverClasses[x.driverId];
+        }
+      });
+    });
   }else{
     a.multiclass=false;
     a.classes=[];
@@ -5533,6 +5608,7 @@ async function deleteDriver(id){
   db.drivers=db.drivers.filter(x=>x.id!==id);
   db.seasons.forEach(s=>{
     if(Array.isArray(s.driverIds))s.driverIds=s.driverIds.filter(x=>x!==id);
+    if(s.driverClasses&&typeof s.driverClasses==='object')delete s.driverClasses[id];
   });
   save({allowedDeletions:[`drivers/${id}`]});
   alert(`Piloto "${d.name}" eliminado correctamente.`);

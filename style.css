@@ -3540,8 +3540,187 @@ body.is-boot-loading{
 .raceRowDnf td{
   opacity:.72;
 }
+.mcRosterBoard{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  margin-top:10px;
+}
+.mcRosterColumn{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  padding:12px;
+  border-radius:14px;
+  background:#0c111a;
+  border:1px solid color-mix(in srgb, var(--cat-color,#3b82f6) 35%, rgba(255,255,255,.08));
+  border-top:4px solid var(--cat-color,#3b82f6);
+  min-width:0;
+}
+.mcRosterColumnHead{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  font-size:13px;
+  color:var(--cat-color,#fff);
+}
+.mcRosterCount{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:24px;
+  height:22px;
+  padding:0 8px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:900;
+  color:#fff;
+  background:color-mix(in srgb, var(--cat-color,#3b82f6) 24%, #111827);
+  border:1px solid color-mix(in srgb, var(--cat-color,#3b82f6) 55%, transparent);
+}
+.mcRosterAddRow{
+  display:flex;
+  gap:6px;
+  align-items:center;
+}
+.mcRosterSelect{
+  flex:1;
+  min-width:0;
+  background:#090d13;
+  color:#f8fafc;
+  border:1px solid #344052;
+  border-radius:8px;
+  padding:6px 8px;
+  font-size:12px;
+}
+.mcRosterAddBtn{
+  padding:6px 10px !important;
+  font-size:11px !important;
+  white-space:nowrap;
+  flex-shrink:0;
+}
+.mcRosterPilotList{
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  max-height:310px;
+  overflow-y:auto;
+}
+.mcRosterPilotCard{
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  padding:8px 9px;
+  border-radius:10px;
+  background:#111824;
+  border:1px solid rgba(255,255,255,.07);
+}
+.mcRosterPilotTop{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+}
+.mcRosterPilotInfo{
+  flex:1;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+}
+.mcRosterPilotInfo b{
+  font-size:12px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.mcRosterPilotInfo span{
+  font-size:10px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.mcRosterTeamSel{
+  margin-top:3px;
+  background:#090d13;
+  color:#ffd778;
+  border:1px solid #344052;
+  font-size:10px;
+  padding:2px 5px;
+  border-radius:6px;
+  width:100%;
+}
+.mcRosterRemoveBtn{
+  width:24px;
+  height:24px;
+  padding:0;
+  border-radius:7px;
+  border:1px solid rgba(239,68,68,.38);
+  background:rgba(239,68,68,.12);
+  color:#fca5a5;
+  font-size:11px;
+  font-weight:900;
+  cursor:pointer;
+  flex-shrink:0;
+}
+.mcRosterRemoveBtn:hover{
+  background:rgba(239,68,68,.26);
+  color:#fff;
+}
+.mcRosterMoveRow{
+  display:flex;
+  align-items:center;
+  gap:5px;
+  flex-wrap:wrap;
+  padding-top:5px;
+  border-top:1px solid rgba(255,255,255,.06);
+}
+.mcMoveBtn{
+  padding:2px 7px;
+  border-radius:6px;
+  border:1px solid color-mix(in srgb, var(--cat-color,#3b82f6) 50%, transparent);
+  background:color-mix(in srgb, var(--cat-color,#3b82f6) 14%, #0b1018);
+  color:var(--cat-color,#e2e8f0);
+  font-size:10px;
+  font-weight:800;
+  cursor:pointer;
+}
+.mcMoveBtn:hover{
+  background:color-mix(in srgb, var(--cat-color,#3b82f6) 28%, #0b1018);
+  color:#fff;
+}
+.mcRosterEmpty{
+  padding:14px 10px;
+  border-radius:10px;
+  border:1px dashed rgba(255,255,255,.12);
+  color:#94a3b8;
+  font-size:11px;
+  text-align:center;
+}
+.mcScoringDetails{
+  margin-top:8px;
+  border:1px solid rgba(255,255,255,.08);
+  border-radius:10px;
+  background:#0a0f18;
+  padding:8px 10px;
+}
+.mcScoringDetails > summary{
+  cursor:pointer;
+  font-size:12px;
+  font-weight:800;
+  color:#cbd5e1;
+  user-select:none;
+}
+.mcScoringDetails[open] > summary{
+  margin-bottom:8px;
+  color:#fff;
+}
 
 @media(max-width:900px){
+  .mcRosterBoard{
+    grid-template-columns:1fr;
+  }
   .raceBuilder.is-multiclass .raceRow.is-multiclass{
     grid-template-columns:30px 1.2fr 82px 62px 104px 86px 38px;
   }
