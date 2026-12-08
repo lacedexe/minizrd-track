@@ -6093,6 +6093,13 @@ html,body{
   overflow-x:hidden;
   overflow-x:clip;
 }
+body{
+  min-height:100vh;
+  min-height:100dvh;
+}
+@media(min-width:861px){
+  html{zoom:0.9;}
+}
 img,svg,canvas,video{
   max-width:100%;
 }
@@ -6134,9 +6141,12 @@ nav#nav button{
   gap:6px 12px;
   flex-wrap:nowrap;
 }
-.barLabel{
+.seasonbar .barLabel{
+  width:auto !important;
+  min-width:max-content;
   flex-shrink:0;
   white-space:nowrap;
+  font-size:11px;
 }
 .orgBarGroup{
   flex:0 1 auto;

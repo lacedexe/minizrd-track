@@ -462,6 +462,7 @@ test('100%-zoom desktop framing and mobile viewport calibration in index.html an
   assert.match(css, /clamp\(310px,45vh,400px\)/);
   assert.match(css, /overflow-x:clip/);
   assert.match(css, /100dvh/);
+  assert.match(css, /@media\(min-width:861px\)\{\s*html\{zoom:0\.9;\}\s*\}/);
   assert.match(css, /@media\(max-width:860px\)/);
   assert.match(css, /@media\(max-width:640px\)/);
   assert.match(css, /@media\(max-width:380px\)/);
@@ -490,6 +491,6 @@ test('Resultados exposes category abbreviation filter bar and filters round resu
   assert.match(script, /isSectionVisible\('resultados'\)[\s\S]*renderResultsOfficial\(/);
   assert.match(script, /function setResultsView\(view\)[\s\S]*renderResultsOfficial\(active\(\)\)/);
   assert.match(script, /function setRaceCardViewTab\([\s\S]*renderResultsOfficial\(active\(\)\)/);
-  assert.match(css, /\.barLabel\{[\s\S]*?flex-shrink:0;[\s\S]*?white-space:nowrap;[\s\S]*?\}/);
+  assert.match(css, /\.seasonbar\s+\.barLabel\{[\s\S]*?width:auto\s*!important;[\s\S]*?min-width:max-content;[\s\S]*?flex-shrink:0;[\s\S]*?white-space:nowrap;[\s\S]*?\}/);
   assert.match(css, /\.resultsFilterSummary\{/);
 });
