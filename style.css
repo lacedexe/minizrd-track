@@ -5473,3 +5473,376 @@ nav#nav button.active::after{
   .teamHallCard{grid-template-columns:46px 42px minmax(0,1fr);}
   .teamHallCard .hallRatingBox{grid-column:1 / -1;}
 }
+
+
+/* ============================================================================
+   FULL-SITE LIGHT-SURFACE CONTRAST COMPLETENESS LAYER (ALL SECTIONS & ADMIN)
+   ============================================================================ */
+
+/* Admin Checkboxes, Discipline Chips, Category Pickers & Weight Controls */
+.newsCatCheckItem,
+.categoryChecks label{
+  background:#F6F8FB !important;
+  color:var(--navy) !important;
+  border:1px solid #CBD5E1 !important;
+  border-radius:999px;
+  font-weight:700;
+}
+.newsCatCheckItem:hover,
+.categoryChecks label:hover{
+  background:#EDF2FA !important;
+  border-color:var(--electric) !important;
+}
+.categoryChecks,
+.catColorPickerRow,
+.catColorInputGroup,
+.catWeightRow,
+.quickCatBox{
+  background:#F6F8FB !important;
+  border:1px solid var(--border) !important;
+  color:var(--text) !important;
+  border-radius:12px;
+}
+.catWeightPresetBtn{
+  background:#FFFFFF !important;
+  color:var(--navy) !important;
+  border:1px solid var(--border) !important;
+}
+.catWeightPresetBtn:hover{
+  background:#EDF2FA !important;
+  border-color:var(--electric) !important;
+  color:var(--electric) !important;
+}
+.catArchivedPill,
+.seasonArchivedInlineBadge{
+  background:#EEF2F7 !important;
+  color:#475569 !important;
+  border:1px solid #CBD5E1 !important;
+}
+.adminChampTableWrap,
+.scheduleAdminRow,
+.teamDriversManageBox,
+.editTeamDriverItem{
+  background:#FFFFFF !important;
+  border:1px solid var(--border) !important;
+  color:var(--text) !important;
+}
+.editTeamDriverItem.isTeamBoss,
+.teamDriverCardItem.isTeamBoss{
+  background:#FEF7E6 !important;
+  border-color:rgba(182,106,19,.45) !important;
+}
+.editTeamDriverRole,
+.teamPilotRoleBadge{
+  background:#EDF2FA !important;
+  color:var(--navy) !important;
+  border:1px solid #CBD5E1 !important;
+}
+.btnActionMini,
+.removeParticipantBtn{
+  background:#F8FAFC !important;
+  color:var(--navy) !important;
+  border:1px solid var(--border) !important;
+}
+.btnActionMini.danger,
+.removeParticipantBtn:hover{
+  background:#FEF2F2 !important;
+  color:#DC2626 !important;
+  border-color:#FECACA !important;
+}
+
+/* Archived Seasons Bar & Buttons */
+.seasonsArchivedSearchWrap{
+  background:#FFFFFF !important;
+  border:1px solid var(--border) !important;
+  box-shadow:var(--shadow-sm);
+}
+.seasonArchivedTabBtn{
+  background:#FFFFFF !important;
+  color:var(--navy) !important;
+  border:1px solid var(--border) !important;
+}
+.seasonArchivedTabBtn.active{
+  background:var(--navy) !important;
+  color:#FFFFFF !important;
+  border-color:var(--navy) !important;
+}
+.seasonArchivedTabCount{
+  background:#E2E8F0 !important;
+  color:var(--navy) !important;
+}
+.seasonArchivedTabBtn.active .seasonArchivedTabCount{
+  background:rgba(255,255,255,.2) !important;
+  color:#FFFFFF !important;
+}
+.seasonArchiveBtn,
+.seasonUnarchiveBtn{
+  background:#F8FAFC !important;
+  color:var(--navy) !important;
+  border:1px solid #CBD5E1 !important;
+}
+.seasonArchiveBtn:hover,
+.seasonUnarchiveBtn:hover{
+  border-color:var(--electric) !important;
+  color:var(--electric) !important;
+}
+.seasonV04Meta{
+  background:#F6F8FB !important;
+  color:var(--muted) !important;
+  border-color:var(--border) !important;
+}
+
+/* Championship Switcher, Leader Card, Champion Banners & Probability Notice */
+.champSwitcherTitle,
+.champLeaderCard{
+  color:var(--navy) !important;
+}
+.champSwitcherStatus{
+  background:#EDF2FA !important;
+  color:var(--navy) !important;
+  border:1px solid var(--border) !important;
+}
+.champSwitcherFilters{
+  background:#F6F8FB !important;
+  border-color:var(--border) !important;
+}
+.champTitleBanner{
+  background:var(--gold-soft) !important;
+  color:#7C4408 !important;
+  border:1px solid rgba(182,106,19,.45) !important;
+}
+.champTitleBanner.champProAm{
+  background:#EFF6FF !important;
+  color:#1D4ED8 !important;
+  border-color:#93C5FD !important;
+}
+.champTitleBanner.champRedDiamond{
+  background:#FEF2F2 !important;
+  color:#B91C1C !important;
+  border-color:#FCA5A5 !important;
+}
+.probabilityMathNotice{
+  background:#F6F8FB !important;
+  color:var(--navy) !important;
+  border:1px solid var(--border) !important;
+}
+.probabilityMathNotice.champion{
+  background:#FEF7E6 !important;
+  color:#7C4408 !important;
+  border-color:rgba(182,106,19,.45) !important;
+}
+.probabilityMathNotice.eliminated{
+  background:#FEF2F2 !important;
+  color:#B91C1C !important;
+  border-color:#FECACA !important;
+}
+
+/* Multiclass Pills, Badges, Roster Controls & History Buttons */
+.mcRosterCount{
+  background:color-mix(in srgb, var(--cat-color,var(--electric)) 16%, #FFFFFF) !important;
+  color:color-mix(in srgb, var(--cat-color,var(--electric)) 72%, #0C1831) !important;
+  border-color:color-mix(in srgb, var(--cat-color,var(--electric)) 45%, transparent) !important;
+}
+.mcTabCount{
+  background:rgba(12,24,49,.09) !important;
+  color:var(--navy) !important;
+}
+.mcTabBtn.active .mcTabCount{
+  background:rgba(255,255,255,.22) !important;
+  color:#FFFFFF !important;
+}
+.mcAwardClass{
+  background:#F8FAFC !important;
+  border-color:color-mix(in srgb, var(--cat-color,var(--electric)) 45%, var(--border)) !important;
+}
+.mcAwardTag{
+  color:color-mix(in srgb, var(--cat-color,var(--electric)) 75%, #0C1831) !important;
+}
+.mcAwardGeneral .mcAwardTag{
+  color:var(--gold) !important;
+}
+.multiclassMiniAwardChip,
+.classPosPill,
+.badgePoleClass{
+  background:color-mix(in srgb, var(--cat-color,var(--electric)) 13%, #FFFFFF) !important;
+  color:color-mix(in srgb, var(--cat-color,var(--electric)) 72%, #0C1831) !important;
+  border:1px solid color-mix(in srgb, var(--cat-color,var(--electric)) 42%, transparent) !important;
+}
+.badgePoleGreen,
+.badgePole{
+  background:#ECFDF5 !important;
+  color:#047857 !important;
+  border:1px solid #6EE7B7 !important;
+}
+.badgeDnf{
+  background:#FEF2F2 !important;
+  color:#B91C1C !important;
+  border:1px solid #FCA5A5 !important;
+}
+.badgePenalty{
+  background:#FFFBEB !important;
+  color:#B45309 !important;
+  border:1px solid #FCD34D !important;
+}
+.mcFixHistoryBtn{
+  background:#FFFBEB !important;
+  color:#B45309 !important;
+  border:1px solid #FCD34D !important;
+}
+.mcOrderBtn{
+  background:#FFFFFF !important;
+  color:var(--navy) !important;
+  border:1px solid var(--border) !important;
+}
+
+/* Teammate Rivalry, Head-to-Head & Driver DNA / Records */
+.rivalrySection,
+.rivalryPilotCard,
+.recordCard,
+.personalRecordCard,
+.driverRecordSection,
+.driverFeatureCard,
+.driverDnaChart,
+.driverDnaMetrics,
+.trackProfileHero,
+.trackTopWinnerCard,
+.securityModalBox,
+.compScoreBlock,
+.forecastMethod{
+  background:#FFFFFF !important;
+  border:1px solid var(--border) !important;
+  color:var(--text) !important;
+}
+.rivalryPilotName,
+.rivalryVal,
+.rivalryBarVal,
+.compCatTitle,
+.compScoreValue,
+.teamChampSeasonName,
+.teamMiniStatNum,
+.profileRatingRank{
+  color:var(--navy) !important;
+}
+.rivalryBarTrack,
+.compGaugeTrack,
+.compMeter{
+  background:#E2E8F0 !important;
+}
+.rivalryCatTabs{
+  background:#F1F5FA !important;
+  border:1px solid var(--border) !important;
+}
+.rivalryCatBtn{
+  background:transparent !important;
+  color:var(--muted) !important;
+}
+.rivalryCatBtn.active{
+  background:var(--navy) !important;
+  color:#FFFFFF !important;
+}
+.rivalryVsBadge{
+  background:var(--navy) !important;
+  color:#FFFFFF !important;
+}
+.rivalryVsScore{
+  color:var(--electric) !important;
+}
+.rivalryRoleBadge,
+.teamChampRoleTag{
+  background:#FEF7E6 !important;
+  color:var(--gold) !important;
+  border:1px solid rgba(182,106,19,.35) !important;
+}
+.compDriverPill,
+.formPos,
+.dnaButton{
+  background:#F6F8FB !important;
+  color:var(--navy) !important;
+  border:1px solid var(--border) !important;
+}
+.formPos.good{
+  background:#ECFDF5 !important;
+  color:#047857 !important;
+  border-color:#6EE7B7 !important;
+}
+.formPos.mid{
+  background:#EFF6FF !important;
+  color:#1D4ED8 !important;
+  border-color:#93C5FD !important;
+}
+.formPos.bad{
+  background:#FEF2F2 !important;
+  color:#B91C1C !important;
+  border-color:#FCA5A5 !important;
+}
+.compRankBadge{
+  background:var(--navy) !important;
+  color:#FFFFFF !important;
+}
+.compMethodBadge{
+  background:#EDF2FA !important;
+  color:var(--electric) !important;
+  border:1px solid #C6D7FF !important;
+}
+
+/* Newsroom Tags on White Cards vs Dark Hero */
+.newsRailCard .newsCategoryTag,
+.newsArticleCard .newsCategoryTag{
+  background:#EDF2FA !important;
+  color:var(--navy) !important;
+  border:1px solid #D5DCE7 !important;
+}
+.newsFeature .newsCategoryTag,
+.newsStoryHero .newsCategoryTag{
+  background:rgba(255,255,255,.16) !important;
+  color:#FFFFFF !important;
+  border:1px solid rgba(255,255,255,.28) !important;
+}
+.newsStoryHeadline,
+.newsStoryHeadline h1,
+.newsStoryHeadline p,
+.forecastHeroContent,
+.forecastHeroContent h2{
+  color:#FFFFFF !important;
+}
+.championMark{
+  color:var(--gold) !important;
+}
+.hallRank{
+  color:rgba(12,24,49,.07) !important;
+}
+.firebaseSyncStatus.ready,
+.firebaseSyncStatus.synced{
+  background:#ECFDF5 !important;
+  color:#047857 !important;
+  border-color:#6EE7B7 !important;
+}
+.firebaseSyncStatus.error{
+  background:#FEF2F2 !important;
+  color:#B91C1C !important;
+  border-color:#FCA5A5 !important;
+}
+.publicBadge{
+  background:#ECFDF5 !important;
+  color:#047857 !important;
+  border-color:#6EE7B7 !important;
+}
+.shareBox input{
+  background:#FFFFFF !important;
+  color:var(--text) !important;
+  border:1px solid var(--border) !important;
+}
+.teamChampTeamLogo,
+.driverTeamTimelineLogo,
+.forecastTeamLogo,
+.h2hTeamLogo{
+  background:#101A2B !important;
+  border:1px solid #1E2E4A !important;
+  padding:4px !important;
+}
+.teamChampTeamLogo.fallback,
+.driverTeamTimelineLogo.fallback,
+.forecastTeamLogo.fallback,
+.h2hTeamLogo.fallback{
+  color:#FFFFFF !important;
+}

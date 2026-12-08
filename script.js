@@ -3391,7 +3391,7 @@ function showTeamProfile(teamId){
       <!-- 7 Estadísticas Clave -->
       <h3 style="margin:20px 0 10px">📊 Estadísticas Acumuladas</h3>
       <div class="teamStatsGrid">
-        <div class="card"><div class="statLabel">🏆 Campeonatos</div><div class="statValue" style="color:#ffd778">${totals.titles}</div></div>
+        <div class="card"><div class="statLabel">🏆 Campeonatos</div><div class="statValue" style="color:var(--gold)">${totals.titles}</div></div>
         <div class="card"><div class="statLabel">🥇 Victorias</div><div class="statValue">${totals.wins}</div></div>
         <div class="card"><div class="statLabel">🥈🥉 Podios</div><div class="statValue">${totals.podiums}</div></div>
         <div class="card"><div class="statLabel">🟢 Poles</div><div class="statValue">${totals.poles}</div></div>
@@ -3405,9 +3405,9 @@ function showTeamProfile(teamId){
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
           <h3 style="margin:0;font-size:18px">👤 Pilotos Oficiales</h3>
           ${isAdmin && currentDrivers.length ? `
-            <div class="teamBossAdminBar" style="display:flex;align-items:center;gap:8px;background:rgba(255,215,0,0.08);border:1px solid rgba(255,215,0,0.25);padding:4px 10px;border-radius:8px">
-              <span style="font-size:11px;font-weight:900;color:#ffd778">👑 Cargo Jefe de Equipo:</span>
-              <select id="selTeamProfileBoss" style="font-size:11px;padding:3px 8px;border-radius:6px;background:#0d121c;color:#f8fafc;border:1px solid rgba(255,215,0,0.4);font-weight:700;cursor:pointer" onchange="setTeamBoss('${t.id}', this.value)">
+            <div class="teamBossAdminBar" style="display:flex;align-items:center;gap:8px;background:#FEF7E6;border:1px solid rgba(182,106,19,0.35);padding:5px 10px;border-radius:8px">
+              <span style="font-size:11px;font-weight:900;color:var(--gold)">👑 Cargo Jefe de Equipo:</span>
+              <select id="selTeamProfileBoss" style="font-size:11px;padding:3px 8px;border-radius:6px;font-weight:700;cursor:pointer" onchange="setTeamBoss('${t.id}', this.value)">
                 <option value="">-- Sin Jefe Asignado --</option>
                 ${currentDrivers.map((d, i) => `
                   <option value="${d.id}" ${t.bossDriverId === d.id ? 'selected' : ''}>
@@ -3590,7 +3590,7 @@ function renderTeammateRivalryHtml(teamId, pAId, pBId, catFilter){
           <p class="muted small" style="margin:2px 0 0">Comparativa oficial exclusiva entre pilotos de la escudería respetando categorías</p>
         </div>
       </div>
-      <div class="card" style="text-align:center;padding:24px 16px;background:#0d131f;border:1px solid rgba(255,255,255,0.08);border-radius:12px">
+      <div class="card" style="text-align:center;padding:24px 16px;background:#F6F8FB;border:1px solid var(--border);border-radius:12px">
         <div style="font-size:32px;margin-bottom:8px">⚔️</div>
         <h3 style="margin:0 0 6px">Se necesitan al menos 2 pilotos</h3>
         <p class="muted small" style="max-width:460px;margin:0 auto 14px">
@@ -4164,7 +4164,7 @@ function renderAdminCategories(){
           ${getCategoryBadge(cat.id)}
           <b>${esc(cat.name)}</b>
           ${cat.archived?'<span class="catArchivedPill">ARCHIVADA</span>':''}
-          <span class="pill" style="font-size:10px;color:#ffd778;border-color:#ffd77844">⚖️ Nivel Global: ${w}/100 (Tope ~${band.maxGlobalWithTitles}/99)</span>
+          <span class="pill" style="font-size:10px;color:var(--gold);border-color:rgba(182,106,19,.35);background:#FEF7E6">⚖️ Nivel Global: ${w}/100 (Tope ~${band.maxGlobalWithTitles}/99)</span>
           <span class="pill" style="font-size:10px;font-family:monospace">${esc(cat.color)}</span>
           <span class="subtle" style="font-size:10px">ID: ${esc(cat.id)}</span>
         </div>
@@ -5369,8 +5369,8 @@ function editTeam(id){
       <!-- GESTIÓN DE PILOTOS DEL EQUIPO -->
       <div class="teamDriversManageBox" style="margin-top:20px">
         <div style="margin-bottom:12px">
-          <h3 style="margin:0 0 2px;font-size:16px;color:#f8fafc">👥 Pilotos Asignados a la Escudería</h3>
-          <p class="muted small" style="margin:0">Los pilotos pertenecerán a esta escudería en todas las categorías donde compitan (GTS / GTP). El 1.er y 2.º piloto se ordenan según estadísticas acumuladas, mientras que el cargo de Jefe de Equipo es una designación manual.</p>
+          <h3 style="margin:0 0 2px;font-size:16px;color:var(--navy)">👥 Pilotos Asignados a la Escudería</h3>
+          <p class="muted small" style="margin:0">Los pilotos pertenecerán a esta escudería en todas las categorías donde compitan. El 1.er y 2.º piloto se ordenan según estadísticas acumuladas, mientras que el cargo de Jefe de Equipo es una designación manual.</p>
         </div>
 
         <div id="editTeamDriversList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px">
@@ -5378,16 +5378,16 @@ function editTeam(id){
         </div>
 
         <!-- ASIGNACIÓN MANUAL DE JEFE DE EQUIPO -->
-        <div style="margin-bottom:14px;padding:10px 12px;background:rgba(255,215,0,0.06);border:1px solid rgba(255,215,0,0.25);border-radius:10px">
-          <label class="small muted" style="font-weight:800;display:block;margin-bottom:4px;color:#ffd778">👑 ASIGNACIÓN DE JEFE DE EQUIPO (CARGO OFICIAL)</label>
+        <div style="margin-bottom:14px;padding:10px 12px;background:#FEF7E6;border:1px solid rgba(182,106,19,0.35);border-radius:10px">
+          <label class="small muted" style="font-weight:800;display:block;margin-bottom:4px;color:var(--gold)">👑 ASIGNACIÓN DE JEFE DE EQUIPO (CARGO OFICIAL)</label>
           <p class="muted small" style="margin:0 0 8px">Designa cuál de los pilotos ocupa el cargo de Jefe de Equipo (independiente de quién sea el 1.er o 2.º piloto por rendimiento):</p>
-          <select id="mTeamBossDriver" style="width:100%;padding:7px 10px;border-radius:8px;background:#0d1422;color:#f8fafc;border:1px solid rgba(255,255,255,0.15);font-weight:700" onchange="currentEditTeamBossDriverId=this.value;let listEl=document.getElementById('editTeamDriversList');if(listEl)listEl.innerHTML=renderEditTeamDriversListHtml()">
+          <select id="mTeamBossDriver" style="width:100%;padding:7px 10px;border-radius:8px;font-weight:700" onchange="currentEditTeamBossDriverId=this.value;let listEl=document.getElementById('editTeamDriversList');if(listEl)listEl.innerHTML=renderEditTeamDriversListHtml()">
             ${renderEditTeamBossOptionsHtml()}
           </select>
         </div>
 
         <!-- AGREGAR PILOTO A ESTE EQUIPO -->
-        <div style="padding-top:12px;border-top:1px dashed rgba(255,255,255,0.12)">
+        <div style="padding-top:12px;border-top:1px dashed var(--border)">
           <label class="small muted" style="font-weight:700;display:block;margin-bottom:6px">AGREGAR PILOTO A ESTE EQUIPO</label>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <select id="selAddDriverToTeam" style="flex:1;min-width:220px">
@@ -5410,7 +5410,7 @@ function editTeam(id){
 
 function renderEditTeamDriversListHtml(){
   if(!currentEditTeamDriverIds.length){
-    return '<div class="muted small" style="padding:12px;text-align:center;background:#141c2b;border-radius:8px">No hay pilotos asignados a este equipo. Selecciona uno abajo para agregarlo.</div>';
+    return '<div class="muted small" style="padding:12px;text-align:center;background:#F6F8FB;border:1px dashed var(--border);border-radius:8px">No hay pilotos asignados a este equipo. Selecciona uno abajo para agregarlo.</div>';
   }
   let orderedIds = currentEditTeamId
     ? sortTeamDriversByPerformance(currentEditTeamDriverIds.map(driver).filter(Boolean), currentEditTeamId).map(d => d.id)
@@ -5431,7 +5431,7 @@ function renderEditTeamDriversListHtml(){
         ${avatar(d, 'avatar')}
         <div style="flex:1;overflow:hidden">
           <div style="display:flex;align-items:center;gap:6px">
-            <b style="font-size:14px;color:#f8fafc">${esc(d.name)}</b>
+            <b style="font-size:14px;color:var(--navy)">${esc(d.name)}</b>
             ${bossTag}
           </div>
           <div class="muted small" style="display:flex;align-items:center;gap:6px;margin-top:2px">
@@ -6503,7 +6503,7 @@ function profile(id){
       <div class="profileTop" style="flex-wrap:wrap; padding:16px 18px; background:linear-gradient(145deg,#191f29,#10151d); border:1px solid #ffffff0b; border-radius:18px">
         <div style="position:relative">
           ${avatar(d,'profileHeroPhoto')}
-          <div style="position:absolute; bottom:-6px; right:-6px; background:#10151d; border:2px solid #344052; border-radius:10px; padding:2px 8px; font-size:16px; font-weight:1000; color:${rk===1?'#ffd778':rk===2?'#d6dde6':rk===3?'#d89b68':'#8f9aaa'}">#${rk}</div>
+          <div style="position:absolute; bottom:-6px; right:-6px; background:var(--navy); border:2px solid #FFFFFF; border-radius:10px; padding:2px 8px; font-size:15px; font-weight:900; color:${rk===1?'#FBBF24':rk===2?'#E2E8F0':rk===3?'#FB923C':'#FFFFFF'}">#${rk}</div>
         </div>
         <div style="flex:1; min-width:200px">
           <div class="eyebrow">Perfil de piloto</div>
@@ -6546,17 +6546,17 @@ function profile(id){
         </div>
         <div class="profileRatingsGrid">
           <div class="profileRatingCard ovr" title="Rating General Global RACECORE: Base ${Math.round(genBreakdown.baseScore||0)}${genBreakdown.championBonus?` + ${Math.round(genBreakdown.championBonus*10)/10} por títulos ponderados`:''}">
-            <div class="profileRatingNum" style="color:#ffd778">${ratingGeneral}<span class="subtle" style="font-size:11px">/99</span></div>
-            <div class="profileRatingLabel" style="color:#ffd778">RATING GENERAL</div>
+            <div class="profileRatingNum" style="color:var(--gold)">${ratingGeneral}<span class="subtle" style="font-size:11px">/99</span></div>
+            <div class="profileRatingLabel" style="color:var(--gold)">RATING GENERAL</div>
             <div class="profileRatingRank">${rk?`Rank #${rk} General`:'Sin ranking global'}</div>
-            ${genBreakdown.championBonus?`<div class="subtle" style="font-size:10px;color:#ffd778">Base ${Math.round(genBreakdown.baseScore||0)} + ${Math.round(genBreakdown.championBonus*10)/10} 🏆</div>`:''}
+            ${genBreakdown.championBonus?`<div class="subtle" style="font-size:10px;color:var(--gold)">Base ${Math.round(genBreakdown.baseScore||0)} + ${Math.round(genBreakdown.championBonus*10)/10} 🏆</div>`:''}
           </div>
           ${catCards.length?catCards.map(x=>`
             <div class="profileRatingCard dynamicCatCard" style="${CategoriesLib.buildCategoryStyleVars(x.cat)}" title="Rating Oficial ${esc(x.cat.name)}: Base ${Math.round(x.bd.baseScore||0)}${x.bd.championBonus?` + ${x.bd.championBonus} por título(s)`:''} (${x.bd.starts||0} salidas)">
               <div class="profileRatingNum">${x.bd.rating}<span class="subtle" style="font-size:11px">/99</span></div>
               <div class="profileRatingLabel">RATING ${esc(x.cat.acronym)}</div>
               <div class="profileRatingRank">${x.catRank?`Rank #${x.catRank} en ${esc(x.cat.acronym)}`:`${x.stats.starts} salidas`}</div>
-              ${x.bd.championBonus?`<div class="subtle" style="font-size:10px;color:#ffd778">Base ${Math.round(x.bd.baseScore||0)} + ${x.bd.championBonus} 🏆</div>`:`<div class="subtle" style="font-size:10px">${x.stats.wins}V · ${x.stats.podiums}P · ${x.stats.starts}S</div>`}
+              ${x.bd.championBonus?`<div class="subtle" style="font-size:10px;color:var(--gold)">Base ${Math.round(x.bd.baseScore||0)} + ${x.bd.championBonus} 🏆</div>`:`<div class="subtle" style="font-size:10px">${x.stats.wins}V · ${x.stats.podiums}P · ${x.stats.starts}S</div>`}
             </div>
           `).join(''):`
             <div class="profileRatingCard">
@@ -6606,7 +6606,7 @@ function profile(id){
       <div class="driverFeatureGrid" style="margin-bottom:14px">
         <div class="card" style="padding:14px">
           <div class="statLabel">🏆 Circuito con más victorias</div>
-          <div style="font-size:16px;font-weight:800;margin-top:4px;color:${bestTrack.hasWins?'#ffd778':'var(--muted)'}">
+          <div style="font-size:16px;font-weight:800;margin-top:4px;color:${bestTrack.hasWins?'var(--gold)':'var(--muted)'}">
             ${esc(bestTrack.text)}
           </div>
           <div class="subtle" style="font-size:11px;margin-top:4px">Basado en todas las carreras oficiales del sistema</div>
@@ -6746,7 +6746,7 @@ function profile(id){
           ['Poles',t.poles],
           ['Camp. Individuales',t.titles],
           ['Camp. en Equipo',teamTitlesCount]
-        ].map(x=>`<div class="card"><div class="statLabel">${esc(x[0])}</div><div class="statValue" style="${String(x[0]).startsWith('RATING')?'color:var(--accent2)':(String(x[0]).startsWith('Camp.')?'color:#ffd778':'')}">${esc(x[1])}</div></div>`).join('')}
+        ].map(x=>`<div class="card"><div class="statLabel">${esc(x[0])}</div><div class="statValue" style="${String(x[0]).startsWith('RATING')?'color:var(--electric)':(String(x[0]).startsWith('Camp.')?'color:var(--gold)':'')}">${esc(x[1])}</div></div>`).join('')}
       </div>
 
       <div class="profileHistory">
@@ -6963,7 +6963,7 @@ function showTrackProfile(trackId){
                         </div>
                       </div>
                     </td>
-                    <td style="text-align:center;font-weight:900;font-size:16px;color:#ffd778">${w.total}</td>
+                    <td style="text-align:center;font-weight:900;font-size:16px;color:var(--gold)">${w.total}</td>
                     <td>
                       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                         ${allCats.map(cat=>{
@@ -7597,11 +7597,11 @@ function confirmAdminPassword(title, desc){
     let html = `
       <div class="securityModalBox">
         <div class="securityWarnIcon">⚠️</div>
-        <h3 style="color:#ef4444;margin:0 0 8px 0;font-size:18px;text-transform:uppercase;letter-spacing:0.5px">${esc(title)}</h3>
-        <div style="color:#cbd5e1;font-size:14px;margin-bottom:14px;line-height:1.4">${desc}</div>
-        <p style="color:#94a3b8;font-size:12px;margin-bottom:12px">Esta acción es permanente e irreversible. Ingresa tu contraseña de administrador para autorizar la operación:</p>
+        <h3 style="color:#DC2626;margin:0 0 8px 0;font-size:18px;text-transform:uppercase;letter-spacing:0.5px">${esc(title)}</h3>
+        <div style="color:var(--text);font-size:14px;margin-bottom:14px;line-height:1.45">${desc}</div>
+        <p style="color:var(--muted);font-size:12px;margin-bottom:12px">Esta acción es permanente e irreversible. Ingresa tu contraseña de administrador para autorizar la operación:</p>
         <input type="password" id="adminSecPassInput" class="securityModalPass" autocomplete="current-password" placeholder="Contraseña de administrador" autofocus onkeydown="if(event.key==='Enter')executeAdminSecConfirm()" />
-        <div id="adminSecError" style="color:#f87171;font-size:12px;margin-top:6px;min-height:16px"></div>
+        <div id="adminSecError" style="color:#DC2626;font-size:12px;margin-top:6px;min-height:16px"></div>
         <div style="display:flex;gap:10px;justify-content:center;margin-top:16px">
           <button type="button" class="btn secondary" onclick="cancelAdminSecConfirm()">Cancelar</button>
           <button type="button" class="btn danger" id="adminSecConfirmBtn" onclick="executeAdminSecConfirm()">Confirmar y Eliminar</button>
