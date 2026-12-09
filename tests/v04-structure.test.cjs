@@ -127,10 +127,10 @@ test('Hall of Fame exposes Categorias Mas Competitivas with automated difficulty
   assert.match(hall, /class="btn compTeaserBtn"[^>]*>Ver Categorías más competitivas/);
 });
 
-test('PRO/AM and dynamic categories are enabled in round scheduler and championship configuration', () => {
-  assert.match(html, /<option value="PRO_AM">Categoría PRO\/AM<\/option>/);
+test('PRO/AM and dynamic categories are enabled in autonomous next-round engine and championship configuration', () => {
+  assert.match(html, /id="lblDriverCatPROAM"/);
   assert.match(html, /id="lblCatPROAM"/);
-  assert.match(script, /id="scheduleCategoryV04"/);
+  assert.match(script, /function getAutoNextRoundForSeason\(/);
   assert.match(script, /function renderDynamicCategoryControls\(/);
-  assert.match(script, /category=catVal\?normalizeCategory\(catVal\):\(season\.category\|\|'PRO_AM'\)/);
+  assert.doesNotMatch(script, /function saveScheduledRound\(/);
 });

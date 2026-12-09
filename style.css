@@ -7706,3 +7706,306 @@ nav#nav button{
 .timelineRow b{
   color:var(--navy) !important;
 }
+
+/* =========================================================
+   ADMIN DRIVERS COMPACT GRID & FLOATING ACTION MENU
+   ========================================================= */
+.adminDriversPanelBox{
+  background:#F6F8FB;
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:14px;
+}
+.adminDriversBoxHeader{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-bottom:10px;
+}
+.adminDriversBoxTitleWrap{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:0;
+}
+.adminDriversBoxTitleRow{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.adminDriversBoxTitle{
+  font-size:14px;
+  font-weight:800;
+  color:var(--navy);
+}
+.adminDriversBoxActions{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.adminDriversFiltersBar{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+  margin-bottom:10px;
+}
+.admin .adminDriverSearchInput{
+  flex:1.8 1 220px;
+  width:auto;
+  max-width:none;
+  padding:8px 12px;
+  font-size:13px;
+}
+.admin .adminDriverFilterSelect{
+  flex:0 1 175px;
+  width:auto;
+  min-width:138px;
+  font-size:12px;
+  padding:8px 10px;
+}
+.adminDriverFilterReset{
+  padding:7px 10px;
+  font-size:12px;
+  flex-shrink:0;
+}
+.adminDriversGrid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(170px,1fr));
+  gap:8px;
+  max-height:min(58vh,520px);
+  overflow-y:auto;
+  padding:2px 4px 4px 2px;
+  scrollbar-width:thin;
+  scrollbar-color:#CBD5E1 transparent;
+}
+.adminDriverCard{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  padding:9px 10px;
+  background:#FFFFFF;
+  border:1px solid var(--border);
+  border-radius:12px;
+  cursor:pointer;
+  transition:border-color .14s ease,box-shadow .14s ease,background .14s ease;
+  min-width:0;
+  outline:none;
+}
+.adminDriverCard:hover{
+  border-color:#CBD5E1;
+  box-shadow:0 3px 10px rgba(12,24,49,.06);
+}
+.adminDriverCard:focus-visible{
+  border-color:var(--electric);
+  box-shadow:0 0 0 2px rgba(22,79,219,.18);
+}
+.adminDriverCard.is-selected{
+  border-color:var(--electric);
+  background:#FAFCFF;
+  box-shadow:0 0 0 2px rgba(22,79,219,.14);
+}
+.adminDriverCardTop{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding-right:22px;
+  min-width:0;
+}
+.adminDriverCardAvatar{
+  width:36px;
+  height:36px;
+  border-radius:9px;
+  font-size:12.5px;
+  flex-shrink:0;
+}
+.adminDriverCardInfo{
+  min-width:0;
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+}
+.adminDriverCardName{
+  font-size:12.5px;
+  font-weight:800;
+  color:var(--navy);
+  line-height:1.25;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.adminDriverCardSub{
+  display:flex;
+  align-items:center;
+  gap:4px;
+  font-size:10.5px;
+  color:var(--muted);
+  line-height:1.25;
+  min-width:0;
+}
+.adminDriverCardTeam{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  min-width:0;
+}
+.adminDriverCardDot{
+  opacity:.6;
+  flex-shrink:0;
+}
+.adminDriverCardNum{
+  font-weight:800;
+  color:#334155;
+  flex-shrink:0;
+}
+.adminDriverCardNum.is-missing{
+  font-weight:600;
+  color:var(--muted);
+}
+.adminDriverMenuBtn{
+  position:absolute;
+  top:7px;
+  right:6px;
+  width:24px;
+  height:24px;
+  border-radius:7px;
+  border:1px solid transparent;
+  background:transparent;
+  color:var(--muted);
+  font-size:16px;
+  font-weight:900;
+  line-height:1;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  transition:background .12s ease,border-color .12s ease,color .12s ease;
+}
+.adminDriverMenuBtn:hover,
+.adminDriverMenuBtn[aria-expanded="true"]{
+  background:#EEF2F7;
+  border-color:var(--border);
+  color:var(--navy);
+}
+.adminDriverCardTags{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:4px;
+  padding-top:6px;
+  border-top:1px solid #EEF2F7;
+}
+.adminDriverOrgPill{
+  display:inline-flex;
+  align-items:center;
+  padding:1px 6px;
+  border-radius:999px;
+  font-size:9.5px;
+  font-weight:800;
+  letter-spacing:.02em;
+  background:#EFF6FF;
+  color:#1D4ED8;
+  border:1px solid #BFDBFE;
+  white-space:nowrap;
+}
+.adminDriverCardTags .catBadge{
+  font-size:9.5px !important;
+  padding:1px 6px !important;
+  line-height:1.35;
+  gap:3px;
+}
+.adminDriverTagMuted{
+  font-size:10px;
+  color:var(--muted);
+}
+.adminDriversEmpty{
+  grid-column:1 / -1;
+  margin:4px 0;
+}
+.adminDriverActionMenu{
+  position:fixed;
+  z-index:1200;
+  min-width:180px;
+  max-width:230px;
+  background:#FFFFFF;
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:6px;
+  box-shadow:0 14px 32px rgba(12,24,49,.18);
+}
+.adminDriverActionHead{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:5px 8px 7px;
+  margin-bottom:4px;
+  border-bottom:1px solid #EEF2F7;
+  font-size:11.5px;
+  color:var(--navy);
+}
+.adminDriverActionHead b{
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  min-width:0;
+}
+.adminDriverActionHead span{
+  font-weight:800;
+  color:var(--muted);
+  flex-shrink:0;
+}
+.adminDriverActionItem{
+  width:100%;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:7px 9px;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:var(--navy);
+  font-size:12.5px;
+  font-weight:700;
+  text-align:left;
+  cursor:pointer;
+  transition:background .12s ease,color .12s ease;
+}
+.adminDriverActionItem:hover{
+  background:#F1F5F9;
+}
+.adminDriverActionItem.is-danger{
+  color:#DC2626;
+}
+.adminDriverActionItem.is-danger:hover{
+  background:#FEF2F2;
+  color:#B91C1C;
+}
+.adminDriverActionDivider{
+  height:1px;
+  background:#EEF2F7;
+  margin:4px 2px;
+}
+@media(max-width:640px){
+  .admin .adminDriverSearchInput{
+    flex:1 1 100%;
+  }
+  .admin .adminDriverFilterSelect{
+    flex:1 1 calc(50% - 4px);
+  }
+  .adminDriversGrid{
+    grid-template-columns:repeat(auto-fill,minmax(165px,1fr));
+    max-height:62vh;
+  }
+}
+@media(max-width:440px){
+  .adminDriversGrid{
+    grid-template-columns:1fr;
+  }
+}

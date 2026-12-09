@@ -135,6 +135,5 @@ test('la integración toma la categoría del campeonato y se recalcula de forma 
   assert.match(script, /engine\.calculateCategoryRating/);
   assert.match(script, /engine\.calculateGeneralRating/);
   assert.match(script, /syncSeasonCategoryToResults\(s\.id\)/);
-  assert.match(script, /syncSeasonCategoryToResults\(a\.id\)/);
   assert.doesNotMatch(script, /mainCategory/);
 });

@@ -34,8 +34,12 @@ test('2. Panel Admin está organizado exactamente en las 6 secciones requeridas'
   }
 
   // Verify subtabs inside Campeonatos, Gestión deportiva y Contenido
-  for (const sub of ['list', 'active', 'calendar', 'scoring']) {
+  for (const sub of ['list', 'calendar', 'scoring']) {
     assert.match(html, new RegExp(`data-champ-tab="${sub}"`));
+  }
+  assert.doesNotMatch(html, /id="adminChampTabActive"|data-champ-tab="active"|Configuración del campeonato activo/);
+  for (const id of ['mSChampType', 'mSDiscipline', 'mSRaceFormat', 'mSDropWorst', 'mSTieBreaker']) {
+    assert.match(script, new RegExp(id));
   }
   for (const sub of ['results', 'drivers', 'teams', 'categories', 'tracks']) {
     assert.match(html, new RegExp(`data-sport-tab="${sub}"`));
@@ -64,7 +68,9 @@ test('3. Formularios simplificados usan drawers compactos, acordeones avanzados,
   for (const searchId of [
     'adminSeasonSearch',
     'adminDriverSearch',
+    'adminDriverOrgFilter',
     'adminDriverCatFilter',
+    'adminDriverTeamFilter',
     'adminTeamSearch',
     'adminCatSearch',
     'adminTrackSearch',
@@ -117,6 +123,11 @@ test('5. style.css conserva todas las llaves balanceadas y define estilos del Ad
     '.adminCreateDrawer',
     '.adminAdvancedDetails',
     '.adminKpiGrid',
+    '.adminDriversPanelBox',
+    '.adminDriversGrid',
+    '.adminDriverCard',
+    '.adminDriverMenuBtn',
+    '.adminDriverActionMenu',
     '.forecastConfBadge',
     '.forecastLowConfBanner',
     '.forecastTopGrid',

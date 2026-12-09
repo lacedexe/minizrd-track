@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Titillium+Web:wght@600;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261208m">
+<link rel="stylesheet" href="style.css?v=20261208n">
 <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
 </head>
 <body class="is-boot-loading">
@@ -319,7 +319,7 @@
             </div>
             <div class="adminQuickActions">
               <button type="button" class="btn" onclick="navigateAdmin('sport','results')">+ Resultado</button>
-              <button type="button" class="btn secondary" onclick="navigateAdmin('championships','calendar')">📅 Programar ronda</button>
+              <button type="button" class="btn secondary" onclick="navigateAdmin('championships','calendar')">📅 Próximas rondas</button>
               <button type="button" class="btn secondary" onclick="navigateAdmin('championships','list','drawerNewSeason')">+ Campeonato</button>
               <button type="button" class="btn secondary" onclick="navigateAdmin('sport','drivers','drawerNewDriver')">+ Piloto</button>
             </div>
@@ -355,12 +355,11 @@
           <div class="adminPanelHead">
             <div>
               <h2>Campeonatos</h2>
-              <p class="muted small">Creación, configuración del torneo activo, programación de calendario y formato de puntuación.</p>
+              <p class="muted small">Creación, calendario automático de rondas y formato oficial de puntuación.</p>
             </div>
           </div>
           <div class="adminSubtabs">
             <button type="button" class="adminSubtabBtn active" data-champ-tab="list" onclick="setAdminChampSubtab('list')">🏆 Activos y crear</button>
-            <button type="button" class="adminSubtabBtn" data-champ-tab="active" onclick="setAdminChampSubtab('active')">⚙️ Configurar activo</button>
             <button type="button" class="adminSubtabBtn" data-champ-tab="calendar" onclick="setAdminChampSubtab('calendar')">📅 Calendario</button>
             <button type="button" class="adminSubtabBtn" data-champ-tab="scoring" onclick="setAdminChampSubtab('scoring')">🎯 Puntuaciones</button>
           </div>
@@ -484,115 +483,18 @@
             </div>
           </div>
 
-          <div class="adminSubpanel hidden" id="adminChampTabActive">
-            <div class="admin">
-              <div class="editSectionTitle">
-                <div>
-                  <h3 style="margin:0">Configuración del campeonato activo</h3>
-                  <p class="muted small" style="margin:3px 0 0">Edita los parámetros principales y despliega las opciones técnicas solo si necesitas ajustar reglas avanzadas.</p>
-                </div>
-              </div>
-              <div class="formrow">
-                <input id="cfgName" placeholder="Nombre del campeonato" style="flex:2;min-width:200px">
-                <input id="cfgRounds" type="number" min="1" placeholder="Rondas" style="max-width:110px">
-                <select id="cfgCategory" style="flex:1;min-width:150px">
-                  <option value="GT">Categoría GTS</option>
-                  <option value="GTP">Categoría GTP</option>
-                  <option value="PRO_AM">Categoría PRO/AM</option>
-                </select>
-                <select id="cfgChampType" style="flex:1;min-width:180px">
-                  <option value="both">Individual + Equipos</option>
-                  <option value="individual">Individual (Solo pilotos)</option>
-                  <option value="teams">Por equipos (Solo equipos)</option>
-                </select>
-              </div>
-
-              <details class="adminAdvancedDetails" style="margin-top:10px">
-                <summary>⚙️ Reglas avanzadas, reglamento, imagen y formato Multiclase</summary>
-                <div class="adminAdvancedBody">
-                  <div class="formrow">
-                    <select id="cfgDiscipline" title="Disciplina deportiva"></select>
-                    <select id="cfgRaceFormat" title="Formato de carrera">
-                      <option value="sprint">🏁 Carreras individuales (Sprint / GP)</option>
-                      <option value="endurance">⏱️ Resistencia (Endurance)</option>
-                    </select>
-                    <select id="cfgDropWorst" title="Resultados descartables">
-                      <option value="0">Sin descartes (0)</option>
-                      <option value="1">Descartar 1 peor ronda</option>
-                      <option value="2">Descartar 2 peores rondas</option>
-                      <option value="3">Descartar 3 peores rondas</option>
-                    </select>
-                    <select id="cfgTieBreaker" title="Criterio de desempate">
-                      <option value="wins_podiums_best">Desempate: Victorias → Podios → Mejor pos.</option>
-                      <option value="wins_best">Desempate: Victorias → Mejor pos.</option>
-                      <option value="best_finish">Desempate: Mejor posición primero</option>
-                    </select>
-                  </div>
-                  <div class="formrow" style="margin-top:8px">
-                    <input id="cfgDesc" placeholder="Descripción breve" style="flex:1">
-                    <label class="filePicker">📷 Foto oficial<input id="cfgSeasonImageV04" type="file" accept="image/*"></label>
-                  </div>
-                  <div style="margin-top:8px">
-                    <textarea id="cfgRulesV04" placeholder="Reglamento completo del campeonato..." style="min-height:70px"></textarea>
-                  </div>
-                  <div class="multiclassToggleBox" style="margin-top:10px">
-                    <label class="multiclassToggleLabel">
-                      <input type="checkbox" id="cfgMulticlassToggle" onchange="toggleCfgMulticlass()">
-                      <span><b>🏁 Campeonato Multiclase (GTS · MASTER · PRO/AM)</b><small>Activa las clasificaciones y pronósticos independientes por clase.</small></span>
-                    </label>
-                  </div>
-                  <div id="cfgMulticlassConfig" class="multiclassConfigPanel hidden">
-                    <div class="multiclassConfigHead">
-                      <div><b>👥 Distribución de pilotos por clase (GTS · MASTER · PRO/AM)</b><div class="muted small">Cada piloto pertenece a una sola clase.</div></div>
-                      <span id="cfgRosterSummary" class="pill" style="font-weight:800">0 pilotos asignados</span>
-                    </div>
-                    <div id="cfgClassRoster" class="mcRosterBoard"></div>
-                    <details class="mcScoringDetails">
-                      <summary>⚙️ Configurar puntuación personalizada (opcional)</summary>
-                      <div class="multiclassScoringSection">
-                        <div class="multiclassScoringHead"><b>📊 Sistema de puntuación general</b></div>
-                        <div class="formrow" style="align-items:center">
-                          <input id="cfgGeneralPoints" placeholder="25,18,15,12,10,8,6,4,2,1">
-                          <label class="multiclassPoleCheck"><input type="checkbox" id="cfgGeneralPole"> +1 por pole general</label>
-                        </div>
-                        <div class="multiclassScoringHead" style="margin-top:12px"><b>🎯 Puntuación independiente por clase</b></div>
-                        <div id="cfgClassList" class="mcLevelsList"></div>
-                      </div>
-                    </details>
-                  </div>
-                </div>
-              </details>
-              <div class="toolbar" style="margin-top:12px;justify-content:flex-end">
-                <button type="button" class="btn" onclick="saveChamp()">💾 Guardar configuración</button>
-              </div>
-            </div>
-          </div>
-
           <div class="adminSubpanel hidden" id="adminChampTabCalendar">
             <div class="admin">
               <div class="editSectionTitle">
                 <div>
-                  <h3 style="margin:0">Calendario de próximas rondas</h3>
-                  <p class="muted small" style="margin:3px 0 0">Programa fechas oficiales y registra participantes confirmados o clasificación previa; los pronósticos se actualizan automáticamente.</p>
+                  <h3 style="margin:0">Calendario automático de próximas rondas</h3>
+                  <p class="muted small" style="margin:3px 0 0">RACECORE detecta automáticamente la próxima ronda de cada campeonato activo al registrar resultados oficiales y actualiza los pronósticos de forma autónoma (sin programación manual).</p>
                 </div>
               </div>
               <div class="v04Schedule" style="margin-top:10px">
-                <div class="formrow">
-                  <select id="scheduleSeasonV04" onchange="onScheduleSeasonChange()" style="flex:1.5;min-width:190px"></select>
-                  <input id="scheduleRoundV04" type="number" min="1" placeholder="Ronda #" style="max-width:105px">
-                  <input id="scheduleDateV04" type="date" style="max-width:155px">
-                  <select id="scheduleTrackV04" style="flex:1.2;min-width:160px"><option value="">Seleccionar pista</option></select>
-                  <button type="button" class="btn" onclick="saveScheduledRound()">+ Programar</button>
+                <div class="formrow" style="align-items:center">
+                  <select id="scheduleSeasonV04" onchange="onScheduleSeasonChange()" style="max-width:340px"></select>
                 </div>
-                <details class="adminAdvancedDetails" style="margin-top:8px">
-                  <summary>⚙️ Override opcional de categoría de la ronda</summary>
-                  <div class="adminAdvancedBody">
-                    <div class="formrow" style="align-items:center">
-                      <span class="small muted">Categoría específica (por defecto usa la del campeonato):</span>
-                      <select id="scheduleCategoryV04" onchange="this.dataset.userModified='true'" style="flex:1;min-width:160px" title="Categoría de la ronda"></select>
-                    </div>
-                  </div>
-                </details>
                 <div id="scheduleListV04" class="scheduleAdminList" style="margin-top:12px"></div>
               </div>
             </div>
@@ -678,19 +580,20 @@
           <!-- Subtab Pilotos -->
           <div class="adminSubpanel hidden" id="adminSportTabDrivers">
             <div class="admin">
-              <div class="adminSectionToolbar">
-                <div class="adminToolbarFilters">
-                  <input id="adminDriverSearch" class="search" style="max-width:290px" placeholder="Buscar piloto, apodo, equipo o #número..." oninput="renderAdmin(active())">
-                  <select id="adminDriverCatFilter" onchange="renderAdmin(active())" style="max-width:190px;font-size:12px;padding:8px 10px">
-                    <option value="ALL">Todas las categorías</option>
-                  </select>
+              <div class="adminDriversPanelBox">
+                <div class="adminDriversBoxHeader">
+                  <div class="adminDriversBoxTitleWrap">
+                    <div class="adminDriversBoxTitleRow">
+                      <span class="adminDriversBoxTitle">👥 Pilotos registrados</span>
+                      <span id="adminDriversSummary" class="adminDriversSummary"></span>
+                    </div>
+                    <div class="muted small">Selecciona una tarjeta o usa el menú ⋮ para editar o eliminar.</div>
+                  </div>
+                  <div class="adminDriversBoxActions">
+                    <button type="button" class="btn secondary" id="btnAutoAssignNumbers" onclick="runAdminAssignDriverNumbers()" style="font-size:12px;padding:7px 12px">🎲 Asignar números faltantes (1–999)</button>
+                    <button type="button" class="btn" onclick="toggleAdminDrawer('drawerNewDriver')">+ Nuevo piloto</button>
+                  </div>
                 </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                  <span id="adminDriversSummary" class="adminDriversSummary"></span>
-                  <button type="button" class="btn secondary" id="btnAutoAssignNumbers" onclick="runAdminAssignDriverNumbers()" style="font-size:12px;padding:7px 12px">🎲 Asignar números faltantes (1–999)</button>
-                  <button type="button" class="btn" onclick="toggleAdminDrawer('drawerNewDriver')">+ Nuevo piloto</button>
-                </div>
-              </div>
 
               <div id="drawerNewDriver" class="adminCreateDrawer hidden">
                 <div class="editSectionTitle">
@@ -776,7 +679,22 @@
                 </div>
               </div>
 
-              <div id="adminDrivers" class="adminDriverList" style="margin-top:12px"></div>
+                <div class="adminDriversFiltersBar">
+                  <input id="adminDriverSearch" class="search adminDriverSearchInput" placeholder="Buscar piloto por nombre, apodo, equipo o #número..." oninput="renderAdminDriversGrid(active())">
+                  <select id="adminDriverOrgFilter" class="adminDriverFilterSelect" aria-label="Filtrar por organizador" onchange="onAdminDriverOrgFilterChange()">
+                    <option value="ALL">Todos los organizadores</option>
+                  </select>
+                  <select id="adminDriverCatFilter" class="adminDriverFilterSelect" aria-label="Filtrar por categoría" onchange="renderAdminDriversGrid(active())">
+                    <option value="ALL">Todas las categorías</option>
+                  </select>
+                  <select id="adminDriverTeamFilter" class="adminDriverFilterSelect" aria-label="Filtrar por equipo" onchange="renderAdminDriversGrid(active())">
+                    <option value="ALL">Todos los equipos</option>
+                  </select>
+                  <button type="button" id="btnResetAdminDriverFilters" class="btn secondary adminDriverFilterReset hidden" onclick="resetAdminDriverFilters()">✕ Limpiar</button>
+                </div>
+
+                <div id="adminDrivers" class="adminDriversGrid" role="list" onscroll="closeAdminDriverCardMenu()"></div>
+              </div>
             </div>
           </div>
 
@@ -1182,6 +1100,6 @@
 <script src="team-head-to-head.js?v=20261207d"></script>
 <script src="forecast-engine.js?v=20261208a"></script>
 <script src="firebase-sync.js?v=20261208c"></script>
-<script src="script.js?v=20261208l"></script>
+<script src="script.js?v=20261208o"></script>
 <script src="analysis.js?v=20261208a"></script>
 </body></html>

@@ -343,9 +343,7 @@ test('4. Interfaz expone selectores por clase (GTS/MASTER/PRO/AM), pestañas GEN
   assert.match(html, /id="newSeasonClassRoster"/);
   assert.match(html, /id="newSeasonRosterSummary"/);
   assert.match(html, /id="newSeasonSuggestBar"/);
-  assert.match(html, /id="cfgMulticlassToggle"/);
-  assert.match(html, /id="cfgClassRoster"/);
-  assert.match(html, /id="cfgRosterSummary"/);
+  assert.match(script, /id="editMulticlassToggle"/);
   assert.match(script, /id="editClassRoster"/);
   assert.match(script, /id="editRosterSummary"/);
 
