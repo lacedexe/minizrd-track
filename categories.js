@@ -318,6 +318,13 @@
       const fallbackOrg = Array.isArray(d?.organizationIds) && d.organizationIds.length === 1 ? d.organizationIds[0] : null;
       collectId(d?.category, fallbackOrg);
       if(Array.isArray(d?.categories)) d.categories.forEach(c => collectId(c, fallbackOrg));
+      if(d?.orgProfiles && typeof d.orgProfiles === 'object'){
+        Object.entries(d.orgProfiles).forEach(([oid, prof]) => {
+          if(!prof || typeof prof !== 'object' || oid === 'ALL') return;
+          collectId(prof.category, oid);
+          if(Array.isArray(prof.categories)) prof.categories.forEach(c => collectId(c, oid));
+        });
+      }
       if(d?.career?.categoryTitles && typeof d.career.categoryTitles === 'object'){
         Object.keys(d.career.categoryTitles).forEach(c => collectId(c, fallbackOrg));
       }
@@ -615,6 +622,13 @@
     (db?.drivers || []).forEach(d => {
       if(d.category && normalizeCategoryId(db, d.category) === targetId) driverSet.add(d.id);
       if(Array.isArray(d.categories) && d.categories.some(c => normalizeCategoryId(db, c) === targetId)) driverSet.add(d.id);
+      if(d.orgProfiles && typeof d.orgProfiles === 'object'){
+        Object.values(d.orgProfiles).forEach(prof => {
+          if(!prof || typeof prof !== 'object') return;
+          if(prof.category && normalizeCategoryId(db, prof.category) === targetId) driverSet.add(d.id);
+          if(Array.isArray(prof.categories) && prof.categories.some(c => normalizeCategoryId(db, c) === targetId)) driverSet.add(d.id);
+        });
+      }
       if(getDriverLegacyTitlesForCategory(d, targetId) > 0) driverSet.add(d.id);
     });
 

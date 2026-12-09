@@ -61,8 +61,8 @@ test('newsroom is derived from official sporting events', () => {
 test('next-race forecast is scoped to the selected championship', () => {
   assert.match(script, /function getNextScheduledRace\(seasonId=db\.activeSeason\)/);
   assert.match(script, /getNextScheduledRace\(season\?\.id\)/);
-  assert.match(script, /Rating de categoría 42%/);
-  assert.match(script, /Historial en pista 18%/);
+  assert.match(script, /RaceCoreForecastEngine/);
+  assert.match(script, /buildForecastScopeContext/);
 });
 
 test('head to head compares only shared official races', () => {
