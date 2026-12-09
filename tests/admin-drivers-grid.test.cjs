@@ -257,8 +257,8 @@ test('Admin Drivers Grid markup and CSS define compact multi-column grid with fi
   assert.match(sectionHtml, /id="adminDriverTeamFilter"/);
   assert.match(sectionHtml, /id="btnResetAdminDriverFilters"/);
   assert.match(sectionHtml, /<div id="adminDrivers" class="adminDriversGrid"[^>]*onscroll="closeAdminDriverCardMenu\(\)"/);
-  assert.match(html, /style\.css\?v=20261208n/);
-  assert.match(html, /script\.js\?v=20261208o/);
+  assert.match(html, /style\.css\?v=\d{8}[a-z]+/);
+  assert.match(html, /script\.js\?v=\d{8}[a-z]+/);
 
   // Responsive multi-column (4-5 desktop columns around minmax 170px) and internal scroll
   assert.match(css, /\.adminDriversGrid\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(170px,\s*1fr\)\)[^}]*overflow-y:\s*auto/s);

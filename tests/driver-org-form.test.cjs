@@ -251,8 +251,29 @@ test('index.html, script.js, and style.css implement organizer-first 2-column dr
 });
 
 test('ADN del piloto radar chart and metric cards maintain APEX Light contrast', () => {
+  const vm = require('node:vm');
   const script = fs.readFileSync(path.join(ROOT, 'script.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+
+  assert.match(script, /function getCategoryOrgId\(/);
+  const fnOrgStart = script.indexOf('function getCategoryOrgId(');
+  const fnOrgEnd = script.indexOf('function getCategoryOrgObj(', fnOrgStart);
+  assert.ok(fnOrgStart > 0 && fnOrgEnd > fnOrgStart);
+  const db = makeMultiOrgDb();
+  const orgCtx = {
+    db,
+    CategoriesLib,
+    OrgLib
+  };
+  vm.createContext(orgCtx);
+  vm.runInContext(script.slice(fnOrgStart, fnOrgEnd), orgCtx);
+  assert.equal(orgCtx.getCategoryOrgId('PRO'), 'org_adocar');
+  assert.equal(orgCtx.getCategoryOrgId('GT'), 'org_minizrd');
+  const probeDriver = { id: 'd_probe', name: 'Probe', category: 'PRO', categories: ['PRO'] };
+  assert.doesNotThrow(() => {
+    OrgLib.normalizeDriverOrgProfiles(db, probeDriver, (_, cid) => orgCtx.getCategoryOrgId(cid));
+  });
+  assert.equal(probeDriver.orgProfiles?.org_adocar?.category, 'PRO');
 
   const fnStart = script.indexOf('function openDriverDNA(driverId)');
   const fnEnd = script.indexOf('function getTeamPerformanceExplanation(', fnStart);
@@ -269,4 +290,8 @@ test('ADN del piloto radar chart and metric cards maintain APEX Light contrast',
   assert.match(css, /\.personalRecordCard\s+b\s*\{[\s\S]*color:\s*var\(--navy\)\s*!important/);
   assert.match(css, /\.driverInsightNote\s*\{[\s\S]*color:\s*#1E3A8A\s*!important/);
   assert.match(css, /\.recordCard\s*>\s*strong[\s\S]*color:\s*var\(--gold\)\s*!important/);
+  assert.doesNotMatch(css, /\.driverDnaMetrics>div\{[^}]*#0d1219/i);
+  assert.doesNotMatch(css, /\.driverDnaChart\{[^}]*#0a0f17/i);
+  assert.doesNotMatch(css, /\.personalRecordCard\{[^}]*#151d28/i);
+  assert.doesNotMatch(css, /\.personalRecordCard b\{[^}]*#f8fafc/i);
 });

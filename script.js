@@ -52,6 +52,14 @@ function getAllCategoryObjects(includeArchived=false){
 function getOrgCategoryObjects(orgId=currentOrgId(),includeArchived=false){
   return CategoriesLib.getCategoriesForOrganization(db,orgId,includeArchived);
 }
+function getCategoryOrgId(catOrId){
+  if(catOrId&&typeof catOrId==='object'&&catOrId.organizationId)return catOrId.organizationId;
+  const cid=typeof catOrId==='object'?catOrId?.id:catOrId;
+  if(typeof CategoriesLib!=='undefined'&&CategoriesLib&&typeof CategoriesLib.getCategoryOrganizationId==='function'){
+    return CategoriesLib.getCategoryOrganizationId(db,cid);
+  }
+  return OrgLib?OrgLib.DEFAULT_ORG_ID:'org_minizrd';
+}
 function getCategoryOrgObj(catOrId){
   if(!OrgLib)return null;
   const cid=typeof catOrId==='object'?catOrId?.id:catOrId;
